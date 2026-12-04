@@ -1,0 +1,28 @@
+{
+  "name": "hermes-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "check": "svelte-kit sync && svelte-check",
+    "test": "vitest run",
+    "types": "node scripts/gen-types.mjs"
+  },
+  "dependencies": {
+    "markdown-it": "^14.1.0"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "^3.0.8",
+    "@sveltejs/kit": "^2.20.0",
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@types/markdown-it": "^14.1.2",
+    "happy-dom": "^15.11.7",
+    "svelte": "^5.25.0",
+    "svelte-check": "^4.1.5",
+    "typescript": "^5.6.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.9"
+  }
+}

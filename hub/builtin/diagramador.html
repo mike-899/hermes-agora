@@ -1,0 +1,86 @@
+<style>
+.c{border:1px solid var(--line);border-radius:var(--radius,10px);background:var(--surface);padding:.75rem}
+.t{font-weight:600;margin:0 0 .5rem}
+.t:empty{display:none}
+svg{width:100%;display:block}
+svg text{font:13px var(--font-sans,sans-serif);user-select:none}
+.ctl{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;margin-top:.6rem;font-size:.85em;color:var(--muted)}
+.ctl label{display:flex;gap:.4rem;align-items:center}
+.ctl input[type=range]{accent-color:var(--accent);width:140px}
+.ctl output{color:var(--fg);font-family:var(--font-mono,monospace);min-width:3ch}
+</style>
+<div class="c"><p class="t"></p><div class="plot"></div><div class="ctl"></div></div>
+<script>
+/*@expr*/
+const P = hermes.params, env = {}, NS = 'http://www.w3.org/2000/svg';
+const W = +P.width || 640, H = +P.height || 360;
+const $ = (s) => root.querySelector(s);
+const TAGS = ['rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'path', 'text', 'g'];
+const STYLE = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity', 'font-size', 'font-weight', 'font-family', 'text-anchor'];
+const SKIP = ['type', 'text', 'text-color', 'children', 'show', 'tip', 'prompt', 'arrow', 'rotate', 'ox', 'oy', 'style', 'transform'];
+const DEFAULT = {
+  rect: { fill: 'var(--accent-soft,transparent)', stroke: 'var(--accent)', 'stroke-width': 1.5 }, circle: null, ellipse: null, polygon: null,
+  line: { stroke: 'var(--fg)', 'stroke-width': 1.5 }, polyline: { fill: 'none', stroke: 'var(--fg)', 'stroke-width': 1.5 }, path: { fill: 'none', stroke: 'var(--fg)', 'stroke-width': 1.5 },
+  text: { fill: 'var(--fg)' }, g: {}
+};
+DEFAULT.circle = DEFAULT.ellipse = DEFAULT.polygon = DEFAULT.rect;
+const val = (v) => (typeof v === 'string' && v[0] === '=' ? hxExpr(v.slice(1))(env) : v);
+const nums = (a) => a.flat(2).map(val).join(' ');
+const label = (s) => String(s).replace(/\{(\w+)\}/g, (_, k) => (typeof env[k] === 'number' ? +env[k].toFixed(3) : '?'));
+
+function build(o, parent) {
+  if (!o || !TAGS.includes(o.type)) throw new Error('elemento desconocido: ' + (o && o.type));
+  if (o.show != null && !(typeof o.show === 'string' && o.show[0] !== '=' ? env[o.show] : val(o.show))) return;
+  const el = document.createElementNS(NS, o.type);
+  for (const k in o) {
+    if (SKIP.includes(k) || !/^[a-z][a-z0-9-]*$/i.test(k) || /^on/i.test(k) || /href|src/i.test(k)) continue;
+    let v = o[k];
+    v = Array.isArray(v) ? nums(v) : val(v);
+    if (STYLE.includes(k)) el.style.setProperty(k, v); else el.setAttribute(k, v);
+  }
+  for (const [k, v] of Object.entries(DEFAULT[o.type] || {})) if (!(k in o)) el.style.setProperty(k, v);
+  if (o.rotate != null) {
+    const cx = val(o.ox ?? o.cx ?? o.x ?? 0), cy = val(o.oy ?? o.cy ?? o.y ?? 0);
+    el.setAttribute('transform', `rotate(${val(o.rotate)} ${cx} ${cy})`);
+  } else if (typeof o.transform === 'string' && /^[-\w\s.,()]+$/.test(o.transform)) el.setAttribute('transform', o.transform);
+  if (o.type === 'text') el.textContent = label(o.text ?? '');
+  if (o.type === 'g') for (const c of o.children || []) build(c, el);
+  if (o.tip) { const t = document.createElementNS(NS, 'title'); t.textContent = label(o.tip); el.append(t); }
+  if (o.prompt) { el.style.cursor = 'pointer'; el.addEventListener('click', () => hermes.send(label(o.prompt))); }
+  parent.append(el);
+  // Texto centrado dentro de la forma, y punta de flecha para líneas.
+  if (o.text != null && o.type !== 'text' && o.type !== 'g') {
+    const t = document.createElementNS(NS, 'text'), n = (k) => +val(o[k] ?? 0);
+    const c = o.type === 'rect' ? [n('x') + n('width') / 2, n('y') + n('height') / 2] : o.type === 'line' ? [(n('x1') + n('x2')) / 2, (n('y1') + n('y2')) / 2 - 6] : [n('cx'), n('cy')];
+    t.setAttribute('x', c[0]); t.setAttribute('y', c[1]); t.setAttribute('text-anchor', 'middle'); t.setAttribute('dominant-baseline', 'central');
+    t.style.fill = o['text-color'] || 'var(--fg)'; t.style.pointerEvents = 'none';
+    t.textContent = label(o.text);
+    parent.append(t);
+  }
+  if (o.type === 'line' && o.arrow) {
+    const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((k) => +val(o[k] ?? 0)), a = Math.atan2(y2 - y1, x2 - x1), s = 10;
+    const pt = (d) => `${x2 - s * Math.cos(a + d)},${y2 - s * Math.sin(a + d)}`;
+    const h = document.createElementNS(NS, 'polygon');
+    h.setAttribute('points', `${x2},${y2} ${pt(0.4)} ${pt(-0.4)}`);
+    h.style.fill = o.stroke || 'var(--fg)';
+    parent.append(h);
+  }
+}
+
+function draw() {
+  try {
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    for (const o of P.elements || []) build(o, svg);
+    $('.plot').replaceChildren(svg);
+  } catch (e) {
+    const d = document.createElement('div');
+    d.className = 'hw-err';
+    d.textContent = 'diagramador: ' + e.message;
+    $('.plot').replaceChildren(d);
+  }
+}
+$('.t').textContent = P.title || '';
+hxControls($('.ctl'), P.controls, env, draw);
+draw();
+</script>

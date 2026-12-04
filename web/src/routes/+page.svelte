@@ -1,0 +1,580 @@
+<script lang="ts">
+  import { hub } from '$lib/hub.svelte'
+  import { dialog } from '$lib/ui/dialog.svelte'
+  import { projects } from '$lib/projects.svelte'
+  import { Chat } from '$lib/chat.svelte'
+  import { themeCss } from '$lib/theme'
+  import ProjectSetup from '$lib/ui/ProjectSetup.svelte'
+  import BotForm from '$lib/ui/BotForm.svelte'
+  import HomeSetup from '$lib/ui/HomeSetup.svelte'
+  import { workspace } from '$lib/workspace.svelte'
+  import Menus from '$lib/ui/Menus.svelte'
+  import { bots } from '$lib/bots.svelte'
+  import RequestCard from '$lib/ui/RequestCard.svelte'
+  import { autogrow } from '$lib/ui/autogrow'
+  import { widgetHost } from '$lib/widgetHost'
+  import { models } from '$lib/models.svelte'
+  import { views } from '$lib/view/views.svelte'
+  import { nodes } from '$lib/view/bind'
+  import ViewNode from '$lib/view/ViewNode.svelte'
+  import Whiteboard from '$lib/wb/Whiteboard.svelte'
+  import CommonsAsks from '$lib/ui/CommonsAsks.svelte'
+  let wbOpen = $state(false)
+  import { upload, token, nextN, compose, type Attachment } from '$lib/files'
+
+  let tokenInput = $state('')
+  let chat = $state<Chat | null>(null)
+  let draft = $state('')
+  let leftOpen = $state(false)
+  let rightOpen = $state(innerWidth > 760)
+  let thread = $state<HTMLElement>()
+  let setupOpen = $state(false)
+  let botFormOpen = $state(false)
+  let homeSetup = $state(false)
+  // Primera apertura: sin la marca `--hermes-setup` en el tema global, se abre el setup del Home.
+  async function checkHomeSetup() {
+    try { if (localStorage.getItem('hermes-home-setup')) return } catch {}
+    const g = (await hub.call('hub.theme.get', { project: '_global' }).catch(() => null)) as Record<string, string> | null
+    if (g && !g['--hermes-setup'] && !pending) homeSetup = true
+  }
+  let menusOpen = $state(false)
+  let openedBot = $state('')
+  // Setup en curso (lo guarda el hub): mientras exista, la interfaz solo deja seguir ese chat.
+  let pending = $state<{ project: string; session_id: string } | null>(null)
+  let chatOpen = $state(false) // vistas dock/button: conversación desplegada
+  let ta = $state<HTMLTextAreaElement>()
+  let picker = $state<HTMLInputElement>()
+  let atts = $state<Attachment[]>([]) // path vacío = subiendo
+  let attError = $state('')
+  const uploading = $derived(atts.some((a) => !a.path))
+
+  const view = $derived(views.current)
+  const full = $derived(!!view && view.chat !== 'main')
+  const lastReply = $derived.by(() => {
+    const a = chat?.items.findLast((it) => it.kind === 'assistant')
+    return a && 'html' in a ? a.html : ''
+  })
+
+  $effect(() => {
+    const id = projects.activeId
+    if (id && hub.ready) {
+      views.loadProject(id).catch(() => {})
+      bots.load(id).catch(() => {})
+    }
+  })
+
+  const themeSheet = $derived(`<style>${themeCss(projects.theme)}.ws-shot { width: 100%; border: var(--border-w, 1px) solid var(--border, currentColor); }
+</style>`)
+  const nf = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 })
+
+  hub.loginFromHash()
+  hub.connect()
+
+  // Al (re)conectar con el gateway: recargar proyectos y resincronizar el chat abierto (replay).
+  $effect(() => {
+    hub.epoch
+    if (!hub.ready) return
+    projects.load().then(loadPending).then(checkHomeSetup).catch(() => {})
+    models.load().catch(() => {})
+    chat?.sync()
+  })
+
+  // Variantes de estética que publica el agente de setup (view.state.variants): previsualizar y aceptar.
+  type Variant = { name: string; note?: string; tokens: Record<string, string> }
+  const variants = $derived(pending && Array.isArray((view?.state as any)?.variants) ? ((view!.state as any).variants as Variant[]) : [])
+  let previewing = $state(-1)
+  function preview(i: number) {
+    previewing = i
+    projects.theme = { ...projects.theme, ...variants[i].tokens }
+  }
+  async function accept() {
+    const v = variants[previewing]
+    if (!v || !projects.activeId) return
+    await hub.call('hub.theme.set', { project: projects.activeId, tokens: v.tokens, merge: true })
+    previewing = -1
+    chat?.send(`Acepto la variante "${v.name}".`)
+  }
+  async function finishSetup() {
+    if (!pending || !(await dialog.confirm('¿Terminar el setup? Se habilita el resto de la interfaz.'))) return
+    await hub.call('hub.setup.finish', { project: pending.project })
+    await loadPending()
+  }
+  const swatch = (v: Variant) => ['--bg', '--surface', '--accent', '--fg'].map((k) => v.tokens[k]).filter(Boolean)
+
+  // El agente cambia tema y vista por MCP y a veces el aviso no llega a esta página: al terminar su turno, recargar.
+  let wasRunning = false
+  $effect(() => {
+    const r = !!chat?.running
+    if (wasRunning && !r) {
+      projects.loadTheme().catch(() => {})
+      if (chat) views.open(chat.sid).catch(() => {})
+      if (pending) loadPending().catch(() => {})
+    }
+    wasRunning = r
+  })
+
+  async function loadPending() {
+    const l = (await hub.call('hub.setup.pending', {})) as { project: string; session_id: string }[]
+    pending = l[0] ?? null
+    if (!pending) return
+    await projects.select(pending.project)
+    if (chat?.sid !== pending.session_id) open(pending.session_id)
+  }
+  hub.on((f) => {
+    if (f.method === 'event' && f.params?.type === 'hub.setup.changed') loadPending().catch(() => {})
+  })
+
+  // Seguir el final del hilo mientras llega texto.
+  $effect(() => {
+    chat?.items.length
+    chat?.items.at(-1)
+    const last = chat?.items.at(-1)
+    if (last && 'html' in last) last.html
+    queueMicrotask(() => thread?.scrollTo({ top: thread.scrollHeight }))
+  })
+
+  function open(sid: string) {
+    chat?.dispose()
+    chat = new Chat(sid)
+    chat.sync()
+    views.open(sid).catch(() => {})
+    chatOpen = false
+    leftOpen = false
+  }
+
+  async function pickModel(e: Event) {
+    const [provider, model] = (e.currentTarget as HTMLSelectElement).value.split('|')
+    try {
+      await models.choose({ model, provider }, chat?.sid)
+      if (chat) chat.model = model
+    } catch (err: any) {
+      dialog.alert(`No se pudo cambiar el modelo: ${err?.message ?? err}`)
+    }
+  }
+
+  async function newTyped(type: string) {
+    const p = projects.active
+    if (!p) return
+    try {
+      const sid = await views.create(p.id, type, { cwd: await projects.requirePath(), ...models.pick })
+      await projects.load()
+      open(sid)
+    } catch (e: any) {
+      dialog.alert(`No se pudo crear el chat: ${e?.message ?? e}`)
+    }
+  }
+
+  const mainSid = $derived(Object.entries(views.bySession).find(([, v]) => v.type === 'principal')?.[0])
+
+  // Chat principal: uno por proyecto, creado la primera vez.
+  async function openMain() {
+    const p = projects.active
+    if (!p) return
+    try {
+      const r: any = await hub.call('hub.main.ensure', { project: p.id, cwd: await projects.requirePath(), ...models.pick })
+      await Promise.all([projects.load(), views.loadProject(p.id)])
+      open(r.session_id)
+    } catch (e: any) {
+      dialog.alert(`No se pudo abrir el chat principal: ${e?.message ?? e}`)
+    }
+  }
+
+  async function openBot(name: string) {
+    try {
+      open(await bots.chat(name))
+    } catch (e: any) {
+      dialog.alert(`No se pudo abrir el bot: ${e?.message ?? e}`)
+    }
+  }
+
+  let newMenu = $state(false)
+  async function newChat() {
+    newMenu = false
+    try {
+      open(await projects.newChat())
+    } catch (e: any) {
+      dialog.alert(`No se pudo crear el chat: ${e?.message ?? e}`)
+    }
+  }
+
+  async function delProject(id: string, label: string) {
+    if (!(await dialog.confirm(`¿Eliminar el proyecto "${label}"? No se puede deshacer.`))) return
+    try {
+      await projects.remove(id)
+      if (chat && !projects.list.some((p) => p.sessions.some((s) => s.id === chat!.sid))) chat = null
+    } catch (e: any) {
+      dialog.alert(`No se pudo eliminar el proyecto: ${e?.message ?? e}`)
+    }
+  }
+
+  async function delChat(sid: string, title: string) {
+    if (!(await dialog.confirm(`¿Eliminar el chat "${title}"? No se puede deshacer.`))) return
+    try {
+      await projects.removeChat(sid)
+      if (chat?.sid === sid) {
+        chat.dispose()
+        chat = null
+      }
+    } catch (e: any) {
+      dialog.alert(`No se pudo eliminar el chat: ${e?.message ?? e}`)
+    }
+  }
+
+  async function projectCreated() {
+    setupOpen = false
+    const p = projects.active
+    if (!p) return
+    try {
+      // Agente de setup: Sonnet con reasoning bajo, independiente del modelo elegido para los chats.
+      const sid = await views.create(p.id, 'setup', { cwd: await projects.requirePath(), model: 'claude-sonnet-5-5', provider: 'anthropic', reasoning: 'low' })
+      await projects.load()
+      open(sid)
+      pending = { project: p.id, session_id: sid }
+      chat?.send('Hola, acabo de crear el proyecto. Empecemos.')
+    } catch (e: any) {
+      dialog.alert(`No se pudo iniciar el setup: ${e?.message ?? e}`)
+      await newChat()
+    }
+  }
+
+  function send(e?: Event) {
+    e?.preventDefault()
+    if (!chat || !draft.trim() || uploading) return
+    // En el chat principal y en los Bot Chat /new y /reset compactan: contexto nuevo, misma conversación.
+    if ((chat.sid === mainSid || bots.sids.has(chat.sid)) && /^\/(new|reset)\s*$/i.test(draft)) {
+      const c = chat
+      draft = ''
+      c.items.push({ kind: 'note', text: 'Compactando el contexto…' })
+      hub.call('session.compress', { session_id: c.sid }).then(
+        () => c.items.push({ kind: 'note', text: 'Contexto compactado.' }),
+        (e: any) => c.items.push({ kind: 'note', text: '⚠ ' + e.message })
+      )
+      return
+    }
+    chat.send(compose(draft, atts))
+    draft = ''
+    atts = []
+    attError = ''
+  }
+
+  // Archivos e imágenes: se suben a <proyecto>/dump/<dispositivo>/ y en el texto queda [img 1]; al enviar, el mensaje
+  // lleva `img1: /ruta` para que el agente sepa dónde mirar.
+  function insertAtCaret(t: string) {
+    const i = ta?.selectionStart ?? draft.length
+    const j = ta?.selectionEnd ?? i
+    draft = draft.slice(0, i) + t + draft.slice(j)
+    queueMicrotask(() => {
+      ta?.focus()
+      ta?.setSelectionRange(i + t.length, i + t.length)
+    })
+  }
+
+  function dropAtt(a: Attachment) {
+    atts = atts.filter((x) => x !== a)
+    draft = draft.replaceAll(token(a), '')
+  }
+
+  async function addFiles(files: File[]) {
+    const project = projects.activeId
+    if (!project) return void (attError = 'Elegí un proyecto para subir archivos')
+    attError = ''
+    for (const f of files) {
+      const kind = f.type.startsWith('image/') ? 'img' : 'file'
+      atts.push({ n: nextN(atts, kind), kind, name: f.name === 'image.png' ? 'pegado.png' : f.name || 'archivo', path: '' })
+      const a = atts[atts.length - 1]
+      insertAtCaret(token(a) + ' ')
+      try {
+        a.path = await upload(project, new File([f], a.name, { type: f.type }))
+      } catch (e: any) {
+        attError = `No se pudo subir ${a.name}: ${e?.message ?? e}`
+        dropAtt(a)
+      }
+    }
+  }
+
+  function paste(e: ClipboardEvent) {
+    const files = [...(e.clipboardData?.files ?? [])]
+    if (files.length && !e.clipboardData?.getData('text/plain')) {
+      e.preventDefault()
+      addFiles(files)
+    }
+  }
+
+  function drop(e: DragEvent) {
+    const files = [...(e.dataTransfer?.files ?? [])]
+    if (!files.length) return
+    e.preventDefault()
+    addFiles(files)
+  }
+
+  function picked() {
+    addFiles([...(picker?.files ?? [])])
+    if (picker) picker.value = ''
+  }
+
+  function key(e: KeyboardEvent) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) send(e)
+  }
+
+  function login(e: Event) {
+    e.preventDefault()
+    hub.login(tokenInput)
+    tokenInput = ''
+  }
+</script>
+
+{#snippet icon(d: string)}
+  <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
+{/snippet}
+
+<svelte:head>{@html themeSheet}</svelte:head>
+
+{#if !hub.token}
+  <main class="gate">
+    <form onsubmit={login}>
+      <h1>Hermes</h1>
+      <p>Pegá el token de este dispositivo (<code>hub pair &lt;nombre&gt;</code> en el servidor).</p>
+      <input type="password" bind:value={tokenInput} placeholder="token" autocomplete="off" aria-label="Token" />
+      <button class="primary" disabled={!tokenInput.trim()}>Entrar</button>
+    </form>
+  </main>
+{:else}
+  <div class="app" class:right-open={rightOpen} class:locked={!!pending}>
+    {#if homeSetup}<HomeSetup ondone={() => (homeSetup = false)} />{/if}
+    {#if menusOpen}<Menus onclose={() => (menusOpen = false)} />{/if}
+    {#if botFormOpen}<BotForm onclose={() => (botFormOpen = false)} ondone={(n) => { botFormOpen = false; openBot(n) }} />{/if}
+    {#if setupOpen}<ProjectSetup onclose={() => (setupOpen = false)} ondone={projectCreated} />{/if}
+    {#if leftOpen && !pending}<button class="backdrop" aria-label="Cerrar proyectos" onclick={() => (leftOpen = false)}></button>{/if}
+    {#if !pending}<aside class="left" class:open={leftOpen}>
+      <div class="left-head">
+        <span class="brand">Hermes</span>
+        <button class="icon-btn" onclick={() => (setupOpen = true)} title="Nuevo proyecto" aria-label="Nuevo proyecto">{@render icon('M12 5v14M5 12h14')}</button>
+      </div>
+      <p class="label">Proyectos</p>
+      <nav>
+        {#each projects.list as p (p.id)}
+          <section class:active={p.id === projects.activeId}>
+            <button class="project" aria-expanded={p.id === projects.activeId} onclick={() => projects.select(p.id)}>
+              <span class="grow">{p.label}</span>
+              {@render icon('M9 6l6 6-6 6')}
+            </button>
+            <button class="icon-btn del" onclick={() => delProject(p.id, p.label)} title="Eliminar proyecto" aria-label="Eliminar proyecto">{@render icon('M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')}</button>
+            {#if p.id === projects.activeId}
+              <div class="chats">
+                <button class="chat" class:current={!!mainSid && chat?.sid === mainSid} onclick={openMain}>★ Chat principal</button>
+                <div class="newwrap">
+                  <button class="chat new split" onclick={newChat}>{@render icon('M12 5v14M5 12h14')} Nuevo</button>
+                  <button class="chat new caret" onclick={() => (newMenu = !newMenu)} aria-expanded={newMenu} aria-label="Tipos de chat">{@render icon('M6 9l6 6 6-6')}</button>
+                  {#if newMenu}
+                    <div class="menu">
+                      {#each views.types.filter((t) => t.id !== 'principal' && t.id !== 'setup') as t (t.id)}
+                        <button class="chat" onclick={() => { newMenu = false; newTyped(t.id) }} title={t.description}>{t.name}</button>
+                      {/each}
+                      <button class="chat" onclick={() => { newMenu = false; botFormOpen = true }}>Nuevo bot</button>
+                    </div>
+                  {/if}
+                </div>
+                {#each bots.list as b (b.name)}
+                  <button class="chat" class:current={chat && bots.sids.has(chat.sid) && b.name === openedBot} onclick={() => { openedBot = b.name; openBot(b.name) }} title={b.scope === 'project' ? 'Bot del proyecto' : 'Bot personal'}>🤖 {b.title}</button>
+                {/each}
+                {#each p.sessions.filter((s) => s.id !== mainSid) as s (s.id)}
+                  <div class="chatrow">
+                    <button class="chat grow" class:current={chat?.sid === s.id} onclick={() => open(s.id)}>{s.title || s.preview || 'Sin título'}</button>
+                    <button class="icon-btn del" onclick={() => delChat(s.id, s.title || s.preview || 'Sin título')} title="Eliminar chat" aria-label="Eliminar chat">{@render icon('M6 6l12 12M18 6L6 18')}</button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </section>
+        {/each}
+      </nav>
+      <footer>
+        <span class="avatar" aria-hidden="true">{(hub.device || '?').slice(0, 1).toUpperCase()}</span>
+        <span class="grow who">
+          <b>{hub.device || '…'}</b>
+          <small><span class="dot" class:on={hub.ready}></span>{hub.ready ? 'conectado' : 'sin conexión'}</small>
+        </span>
+        <button class="icon-btn" onclick={() => hub.logout()} title="Salir" aria-label="Salir">{@render icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}</button>
+      </footer>
+    </aside>{/if}
+
+    <main class="center" class:view-full={full} class:chat-open={chatOpen}>
+      <header class="top">
+        {#if !pending}<button class="icon-btn mobile-only" onclick={() => (leftOpen = !leftOpen)} aria-label="Proyectos">{@render icon('M4 7h16M4 12h16M4 17h10')}</button>{/if}
+        <div class="title-wrap">
+          <b class="title">{chat?.title || projects.active?.label || 'Hermes'}</b>
+          <select class="pill model" aria-label="Modelo" value={`${models.pick.provider}|${chat?.model || models.pick.model}`} onchange={pickModel} disabled={chat?.running || !!pending}>
+            {#each models.options.length ? models.options : [models.pick] as o}
+              <option value={`${o.provider}|${o.model}`}>{o.model}</option>
+            {/each}
+          </select>
+        </div>
+        <span class="spacer"></span>
+        <div class="tabs" aria-label="Pestañas"></div>
+        {#if !hub.ready}<span class="conn">{hub.socket === 'open' ? 'esperando al gateway…' : 'reconectando…'}</span>{/if}
+        <button class="icon-btn" onclick={() => (menusOpen = true)} aria-label="Menús: cron, plugins, configuración">{@render icon('M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v3M12 18v3M3 12h3M18 12h3')}</button>
+        <button class="icon-btn" class:on={rightOpen} onclick={() => (rightOpen = !rightOpen)} aria-label="Contexto" aria-pressed={rightOpen}>{@render icon('M4 5h16v14H4zM15 5v14')}</button>
+      </header>
+
+      {#snippet viewBody()}
+        {#each nodes(view?.layout) as n, i (i)}<ViewNode node={n} state={view?.state} />{/each}
+      {/snippet}
+      {#if full}
+        <section class="viewpane" aria-label={view?.name} use:widgetHost={{ project: projects.activeId, onPrompt: (t) => chat?.send(t) }}>
+          <div class="view-col">{@render viewBody()}</div>
+        </section>
+        <button class="dock-toggle" onclick={() => (chatOpen = !chatOpen)} aria-expanded={chatOpen}>
+          {@render icon(chatOpen ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6')} {chatOpen ? 'Ocultar chat' : 'Chat'}{#if chat?.running}<span class="spinner"></span>{/if}
+        </button>
+      {/if}
+
+      {#if variants.length}
+        <section class="variants" aria-label="Variantes de estética">
+          {#each variants as v, i (i)}
+            <button class="variant" class:sel={previewing === i} onclick={() => preview(i)} title={v.note}>
+              <span class="sw">{#each swatch(v) as c}<i style:background={c}></i>{/each}</span>
+              <b>{v.name}</b>
+            </button>
+          {/each}
+          <button class="primary" disabled={previewing < 0} onclick={accept}>Aceptar</button>
+        </section>
+      {/if}
+      {#if pending}<button class="ghost finish" onclick={finishSetup}>Terminar setup</button>{/if}
+
+      <div class="thread" bind:this={thread} use:widgetHost={{ project: projects.activeId, onPrompt: (t) => chat?.send(t) }}>
+        <div class="col">
+          {#if !chat}
+            <div class="empty">
+              <p>Elegí un chat o creá uno nuevo.</p>
+            </div>
+          {:else if chat.loading}
+            <div class="loading" aria-live="polite"><span class="spinner"></span>Abriendo chat…</div>
+          {:else}
+            {#if view && !full}<section class="viewpane inline" aria-label={view.name}>{@render viewBody()}</section>{/if}
+            {#each chat.items as it, i (i)}
+              {#if it.kind === 'user'}
+                <div class="msg user">{it.text}</div>
+              {:else if it.kind === 'assistant'}
+                <div class="msg assistant md" class:streaming={it.streaming}>{@html it.html}</div>
+              {:else if it.kind === 'tool'}
+                <div class="tool" class:done={it.done} class:err={it.error}>
+                  <span class="tool-dot"></span><b>{it.name}</b>{#if it.context}<span class="ctx">{it.context}</span>{/if}
+                </div>
+              {:else}
+                <div class="note">{it.text}</div>
+              {/if}
+            {/each}
+            {#if chat.running && (chat.reasoning || chat.status)}
+              <div class="thinking" aria-live="polite"><b>{chat.status || 'pensando'}…</b> <span>{chat.reasoning}</span></div>
+            {/if}
+          {/if}
+        </div>
+      </div>
+
+      {#if chat?.approval}
+        {@const a = chat.approval}
+        <div class="approval" role="alertdialog" aria-label="Aprobación">
+          <b>El agente pide permiso{a.tool_name ? ` (${a.tool_name})` : ''}</b>
+          {#if a.description}<p>{a.description}</p>{/if}
+          {#if a.command}<pre>{a.command}</pre>{/if}
+          <div class="row">
+            {#each a.choices as c}
+              <button class:danger={c === 'deny'} class:primary={c !== 'deny'} onclick={() => chat?.answer(c)}>{c}</button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      {#each chat?.requests ?? [] as rq (rq.id)}
+        <RequestCard req={rq} onanswer={(res) => chat?.answerRequest(rq.id, res)} />
+      {/each}
+
+      {#if chat}
+        {#if full && view?.chat === 'button' && !chatOpen && lastReply}
+          <div class="last-reply md">{@html lastReply}</div>
+        {/if}
+        <form class="composer" onsubmit={send}>
+          <div class="box" role="group" ondragover={(e) => e.preventDefault()} ondrop={drop}>
+            <input type="file" multiple hidden bind:this={picker} onchange={picked} />
+            <textarea rows="2" bind:this={ta} use:autogrow={draft} bind:value={draft} onkeydown={key} onpaste={paste} placeholder="Escribí en markdown… (pegá o soltá imágenes y archivos)" aria-label="Mensaje"></textarea>
+            <div class="actions">
+              <button type="button" class="icon-btn" onclick={() => picker?.click()} title="Adjuntar archivos" aria-label="Adjuntar archivos">{@render icon('M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14 7')}</button>
+              {#if chat.running}<button type="button" class="ghost" onclick={() => chat?.interrupt()}>Parar</button>{/if}
+              <button class="primary send" disabled={!hub.ready || !draft.trim() || uploading} aria-label="Enviar" title="Enviar">{@render icon('M12 19V5M6 11l6-6 6 6')}</button>
+            </div>
+          </div>
+          {#if atts.length}
+            <ul class="chips" aria-label="Adjuntos">
+              {#each atts as a (a)}
+                <li class:pending={!a.path} title={a.path || 'subiendo…'}>
+                  <code>{token(a)}</code> {a.name}
+                  <button type="button" aria-label={`Quitar ${a.name}`} onclick={() => dropAtt(a)}>×</button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <div class="statusbar">
+            <span class="state" class:busy={chat.running}><span class="dot on"></span>{chat.running ? 'trabajando' : 'listo'}</span>
+            {#if chat.mode}<span class:warn={chat.mode === 'yolo'}>modo {chat.mode}</span>{/if}
+            {#if chat.usage.total}<span title="Tokens de este chat">{nf.format(chat.usage.total)} tok</span>{/if}
+            {#if chat.usage.context_percent != null}<span title="Contexto usado">ctx {chat.usage.context_percent}%</span>{/if}
+            {#if projects.active?.totalCostUsd}<span title="Costo del proyecto">${projects.active.totalCostUsd.toFixed(2)}</span>{/if}
+            {#if chat.error}<span class="err">{chat.error}</span>{/if}
+            {#if attError}<span class="err">{attError}</span>{/if}
+          </div>
+        </form>
+      {/if}
+    </main>
+
+    {#if rightOpen}<button class="backdrop sheet-bd" aria-label="Cerrar contexto" onclick={() => (rightOpen = false)}></button>{/if}
+    <aside class="right" aria-hidden={!rightOpen}>
+      <span class="grab" aria-hidden="true"></span>
+      <h3>{projects.active?.label ?? 'Proyecto'}</h3>
+      {#if projects.active?.path}<p class="muted mono">{projects.active.path}</p>{/if}
+      <dl>
+        <div><dt>Chats</dt><dd>{projects.active?.sessionCount ?? 0}</dd></div>
+        {#if projects.active?.totalCostUsd}<div><dt>Costo</dt><dd>${projects.active.totalCostUsd.toFixed(2)}</dd></div>{/if}
+      </dl>
+      {#if workspace.shot}
+        <p class="label">Workspace del agente</p>
+        <img class="ws-shot" src={workspace.shot.src} alt="Captura del workspace" />
+        <p class="muted">{workspace.shot.tool} · {new Date(workspace.shot.at).toLocaleTimeString()}</p>
+      {/if}
+      <button onclick={() => (wbOpen = true)}>Pizarra</button>
+      <CommonsAsks />
+      <p class="label">Tema</p>
+      {#if Object.keys(projects.theme).length}
+        <dl>
+          {#each Object.entries(projects.theme) as [k, v]}<div><dt><code>{k}</code></dt><dd class="mono">{v}</dd></div>{/each}
+        </dl>
+      {:else}<p class="muted">Tema por defecto.</p>{/if}
+    </aside>
+  </div>
+{/if}
+
+{#if wbOpen && projects.activeId}
+  <div class="wb-ov">
+    <button class="ghost" onclick={() => (wbOpen = false)}>Cerrar pizarra</button>
+    {#key projects.activeId}<Whiteboard project={projects.activeId} />{/key}
+  </div>
+{/if}
+
+{#if dialog.msg}
+  <div class="dlg-bg" role="presentation">
+    <div class="dlg" role="alertdialog" aria-modal="true">
+      <p>{dialog.msg}</p>
+      <div>
+        {#if dialog.ask}<button class="ghost" onclick={() => dialog.close(false)}>Cancelar</button>{/if}
+        <button onclick={() => dialog.close(true)}>{dialog.ask ? 'Aceptar' : 'Cerrar'}</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .wb-ov { position: fixed; inset: 0; z-index: 90; background: var(--bg, #111); display: flex; flex-direction: column; }
+  .wb-ov > :global(.wb) { flex: 1; min-height: 0; }
+  .dlg-bg { position: fixed; inset: 0; background: #0008; display: grid; place-items: center; z-index: 100; }
+  .dlg { background: var(--surface, #222); color: inherit; padding: 1rem 1.25rem; border-radius: 10px; max-width: min(28rem, 90vw); }
+  .dlg div { display: flex; gap: .5rem; justify-content: flex-end; }
+</style>

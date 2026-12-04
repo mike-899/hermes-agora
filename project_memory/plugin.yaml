@@ -1,0 +1,11 @@
+name: project-memory
+version: 0.2.0
+description: "Memoria compartida por proyecto sobre Hindsight: inyecta hechos verificados del proyecto activo y deja que los agentes propongan hechos que una persona verifica."
+author: "@GaelPonce"
+provides_tools:
+  - project_memory_recall
+  - project_memory_propose
+  - project_memory_status
+provides_hooks:
+  - pre_llm_call
+  - post_llm_call

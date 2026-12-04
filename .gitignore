@@ -1,0 +1,16 @@
+node_modules/
+target/
+build/
+.svelte-kit/
+dump/
+*.key
+shell/src-tauri/gen/android/app/build/
+shell/src-tauri/gen/android/build/
+shell/src-tauri/gen/android/.gradle/
+shell/src-tauri/gen/android/local.properties
+*.jks
+*.keystore
+*.bak*
+__pycache__/
+.env
+dist/

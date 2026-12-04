@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Sin permisos del sistema: la interfaz remota solo es una página web.",
+  "windows": ["main"],
+  "permissions": []
+}

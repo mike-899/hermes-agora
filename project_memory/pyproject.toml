@@ -1,0 +1,5 @@
+[project]
+name = "hermes-project-memory"
+version = "0.2.0"
+requires-python = ">=3.11"
+dependencies = ["hindsight-client>=0.10.1,<2"]

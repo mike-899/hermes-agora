@@ -1,0 +1,22 @@
+[package]
+name = "hermes-shell"
+version = "0.1.0"
+edition = "2021"
+description = "Shell Tauri 2 de Hermes: abre la interfaz web que sirve el Hub (escritorio y móvil)."
+
+[lib]
+name = "hermes_shell_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde_json = "1.0.154"
+tauri = { version = "2", features = [] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"

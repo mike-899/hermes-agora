@@ -1,0 +1,7 @@
+{
+  "title": "Descargar",
+  "description": "Muestra un botón para descargar un archivo desde cualquier dispositivo (el archivo tiene que estar dentro de la carpeta de algún proyecto). Parámetro: file (ruta absoluta). Opcional: label. No devuelve nada.",
+  "schema": {"type": "object", "properties": {"file": {"type": "string", "description": "Ruta absoluta del archivo"}, "label": {"type": "string", "description": "Texto a mostrar (por defecto, el nombre del archivo)"}}, "required": ["file"]},
+  "defaults": {},
+  "permissions": ["download"]
+}

@@ -1,0 +1,277 @@
+<style>
+.c{border:1px solid var(--line);border-radius:var(--radius,10px);background:var(--surface);padding:.75rem}
+.t{font-weight:600;margin:0 0 .5rem}
+.t:empty{display:none}
+svg,canvas{width:100%;display:block}
+svg text{fill:var(--muted);font:11px var(--font-sans,sans-serif)}
+canvas{touch-action:none;cursor:grab}
+.lg{display:flex;flex-wrap:wrap;gap:.25rem .9rem;font-size:.8em;color:var(--muted);margin-top:.4rem}
+.lg i{display:inline-block;width:.7em;height:.7em;border-radius:2px;margin-right:.35em}
+.ctl{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;margin-top:.6rem;font-size:.85em;color:var(--muted)}
+.ctl label{display:flex;gap:.4rem;align-items:center}
+.ctl input[type=range]{accent-color:var(--accent);width:140px}
+.ctl output{color:var(--fg);font-family:var(--font-mono,monospace);min-width:3ch}
+</style>
+<div class="c"><p class="t"></p><div class="plot"></div><div class="lg"></div><div class="ctl"></div></div>
+<script>
+/*@expr*/
+const P = hermes.params, env = {};
+const $ = (s) => root.querySelector(s), NS = 'http://www.w3.org/2000/svg';
+const W = 640, H = 360, M = { l: 48, r: 16, t: 12, b: 28 };
+const PAL = ['var(--accent)', '#e5a23b', '#4cae8a', '#c0568f', '#5b8def', '#9a7bd6', '#d9674a', '#7fb446'];
+const col = (i) => (P.colors && P.colors[i % P.colors.length]) || PAL[i % PAL.length];
+const UP = 'var(--ok,#4cae8a)', DOWN = 'var(--danger,#d9534f)';
+const num = (v) => (typeof v === 'number' ? v : +v);
+const fin = (v) => Number.isFinite(v);
+const compact = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
+const fmt = (v) => (Math.abs(v) >= 10000 ? compact.format(v) : String(+v.toFixed(2)));
+const mk = (tag, a = {}, s = {}) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in a) e.setAttribute(k, a[k]);
+  for (const k in s) e.style[k] = s[k];
+  return e;
+};
+const txt = (x, y, s, anchor = 'middle') => { const e = mk('text', { x, y, 'text-anchor': anchor }); e.textContent = s; return e; };
+const tip = (el, s) => { const t = mk('title'); t.textContent = s; el.append(t); return el; };
+const on = (o) => o.if == null || !!env[o.if];
+const ticks = (lo, hi, n = 6) => {
+  const raw = (hi - lo || 1) / n, pw = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / pw;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * pw, out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+  return out;
+};
+const pad = (lo, hi, k = 0.06) => { const d = (hi - lo) || Math.abs(hi) || 1; return [lo - d * k, hi + d * k]; };
+
+// Eje cartesiano; devuelve escalas absolutas. xcat=true: eje x categórico (lo dibuja quien llama).
+function frame(svg, xr, yr, xcat) {
+  const sx = (v) => M.l + ((v - xr[0]) / (xr[1] - xr[0] || 1)) * (W - M.l - M.r);
+  const sy = (v) => H - M.b - ((v - yr[0]) / (yr[1] - yr[0] || 1)) * (H - M.t - M.b);
+  for (const v of ticks(yr[0], yr[1])) svg.append(mk('line', { x1: M.l, x2: W - M.r, y1: sy(v), y2: sy(v) }, { stroke: 'var(--line)' }), txt(M.l - 6, sy(v) + 4, fmt(v), 'end'));
+  if (!xcat) for (const v of ticks(xr[0], xr[1])) svg.append(mk('line', { x1: sx(v), x2: sx(v), y1: M.t, y2: H - M.b }, { stroke: 'var(--line)', opacity: 0.5 }), txt(sx(v), H - M.b + 16, fmt(v)));
+  if (!xcat && yr[0] < 0 && yr[1] > 0) svg.append(mk('line', { x1: M.l, x2: W - M.r, y1: sy(0), y2: sy(0) }, { stroke: 'var(--muted)' }));
+  if (!xcat && xr[0] < 0 && xr[1] > 0) svg.append(mk('line', { x1: sx(0), x2: sx(0), y1: M.t, y2: H - M.b }, { stroke: 'var(--muted)' }));
+  return { sx, sy };
+}
+// Área de trazado: un <svg> anidado recorta lo que se sale (asíntotas, etc.); dentro, coordenadas absolutas.
+function area(svg) {
+  const g = mk('svg', { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b });
+  const inner = mk('g', { transform: `translate(${-M.l},${-M.t})` });
+  g.append(inner);
+  svg.append(g);
+  return inner;
+}
+const newSvg = () => mk('svg', { viewBox: `0 0 ${W} ${H}` });
+const legend = (items) => {
+  const lg = $('.lg');
+  lg.replaceChildren();
+  for (const [name, c] of items) {
+    if (!name) continue;
+    const s = document.createElement('span'), i = document.createElement('i');
+    i.style.background = c;
+    s.append(i, name);
+    lg.append(s);
+  }
+};
+const show = (el) => $('.plot').replaceChildren(el);
+
+// ---- barras / líneas desde {label,value} o labels+series ----
+function table() {
+  if (P.labels && P.series) return { labels: P.labels.map(String), series: P.series.filter(on).map((s) => ({ name: s.name, values: s.values.map(num) })) };
+  const d = P.data || [];
+  return { labels: d.map((r) => String(r.label ?? r.t ?? '')), series: [{ name: '', values: d.map((r) => num(r.value ?? r.y ?? 0)) }] };
+}
+function bar() {
+  const { labels, series } = table(), all = series.flatMap((s) => s.values).filter(fin);
+  const yr = [Math.min(0, ...all), Math.max(0, ...all) * 1.08 || 1];
+  const svg = newSvg(), { sx, sy } = frame(svg, [0, 1], yr, true);
+  const band = (W - M.l - M.r) / (labels.length || 1), bw = (band * 0.72) / (series.length || 1);
+  labels.forEach((l, i) => {
+    svg.append(txt(M.l + band * (i + 0.5), H - M.b + 16, l.length > 12 ? l.slice(0, 11) + '…' : l));
+    series.forEach((s, k) => {
+      const v = s.values[i];
+      if (!fin(v)) return;
+      const x = M.l + band * i + (band - bw * series.length) / 2 + bw * k;
+      const r = mk('rect', { x, y: Math.min(sy(v), sy(0)), width: bw, height: Math.abs(sy(v) - sy(0)), rx: 2 }, { fill: col(k) });
+      svg.append(tip(r, `${l}${s.name ? ' · ' + s.name : ''}: ${v}`));
+      if (labels.length <= 14 && series.length === 1) svg.append(txt(x + bw / 2, (v >= 0 ? sy(v) - 4 : sy(v) + 12), fmt(v)));
+    });
+  });
+  legend(series.length > 1 ? series.map((s, k) => [s.name, col(k)]) : []);
+  show(svg);
+}
+function pie() {
+  const d = (P.data || []).map((r) => ({ l: String(r.label ?? ''), v: Math.max(0, num(r.value)) })).filter((r) => fin(r.v)), tot = d.reduce((a, r) => a + r.v, 0);
+  const svg = newSvg(), R = H / 2 - 16, cx = W / 2, cy = H / 2;
+  let a = -Math.PI / 2;
+  if (tot > 0) d.forEach((r, i) => {
+    const f = r.v / tot, b = a + f * 2 * Math.PI, p = (t, k = R) => `${cx + k * Math.cos(t)},${cy + k * Math.sin(t)}`;
+    if (f > 0) {
+      const path = f > 0.9999 ? mk('circle', { cx, cy, r: R }) : mk('path', { d: `M${cx},${cy} L${p(a)} A${R},${R} 0 ${f > 0.5 ? 1 : 0} 1 ${p(b)} Z` });
+      path.style.fill = col(i); path.style.stroke = 'var(--surface)'; path.style.strokeWidth = 2;
+      svg.append(tip(path, `${r.l}: ${r.v} (${(f * 100).toFixed(1)}%)`));
+      if (f > 0.04) { const m = (a + b) / 2, t = txt(cx + R * 0.72 * Math.cos(m), cy + R * 0.72 * Math.sin(m) + 4, (f * 100).toFixed(0) + '%'); t.style.fill = 'var(--accent-fg,#fff)'; svg.append(t); }
+    }
+    a = b;
+  });
+  if (P.donut) svg.append(mk('circle', { cx, cy, r: R * 0.5 }, { fill: 'var(--surface)' }));
+  legend(d.map((r, i) => [`${r.l} (${fmt(r.v)})`, col(i)]));
+  show(svg);
+}
+function candle() {
+  const d = (P.data || []).map((r) => ({ t: String(r.t ?? r.label ?? ''), o: num(r.o), h: num(r.h), l: num(r.l), c: num(r.c) })).filter((r) => [r.o, r.h, r.l, r.c].every(fin));
+  if (!d.length) throw new Error('sin datos (data: [{t,o,h,l,c}])');
+  const yr = pad(Math.min(...d.map((r) => r.l)), Math.max(...d.map((r) => r.h)));
+  const svg = newSvg(), { sy } = frame(svg, [0, 1], yr, true), band = (W - M.l - M.r) / (d.length || 1), every = Math.ceil(d.length / 8);
+  d.forEach((r, i) => {
+    const x = M.l + band * (i + 0.5), up = r.c >= r.o, c = up ? UP : DOWN;
+    svg.append(mk('line', { x1: x, x2: x, y1: sy(r.h), y2: sy(r.l) }, { stroke: c, strokeWidth: 1.5 }));
+    svg.append(tip(mk('rect', { x: x - band * 0.32, width: band * 0.64, y: Math.min(sy(r.o), sy(r.c)), height: Math.max(1, Math.abs(sy(r.o) - sy(r.c))) }, { fill: c }), `${r.t}\nabre ${r.o} · máx ${r.h} · mín ${r.l} · cierra ${r.c}`));
+    if (i % every === 0) svg.append(txt(x, H - M.b + 16, r.t.length > 8 ? r.t.slice(0, 7) + '…' : r.t));
+  });
+  legend([['sube', UP], ['baja', DOWN]]);
+  show(svg);
+}
+
+// ---- líneas y funciones 2D ----
+function drawSeries(list, xr, yrGiven) {
+  let yr = yrGiven;
+  if (!yr) {
+    const ys = list.flatMap((s) => s.pts.map((p) => p[1])).filter(fin).sort((a, b) => a - b);
+    yr = ys.length ? pad(ys[Math.floor(ys.length * 0.01)], ys[Math.ceil(ys.length * 0.99) - 1]) : [-1, 1];
+  }
+  const svg = newSvg(), { sx, sy } = frame(svg, xr, yr), g = area(svg), lim = (yr[1] - yr[0]) * 3;
+  list.forEach((s, k) => {
+    let d = '', pen = false;
+    for (const [x, y] of s.pts) {
+      if (!fin(x) || !fin(y) || y > yr[1] + lim || y < yr[0] - lim) { pen = false; continue; }
+      d += `${pen ? 'L' : 'M'}${sx(x).toFixed(1)},${sy(y).toFixed(1)}`;
+      pen = true;
+    }
+    g.append(mk('path', { d }, { fill: 'none', stroke: col(k), strokeWidth: 2, strokeLinejoin: 'round' }));
+  });
+  legend(list.map((s, k) => [s.name, col(k)]));
+  show(svg);
+}
+const range = (r, d) => (Array.isArray(r) && r.length === 2 && r.every(fin) ? r.map(Number) : d);
+function line() {
+  if (P.series && !P.labels) {
+    const list = P.series.filter(on).map((s) => ({ name: s.name, pts: (s.points || []).map((p) => [num(p[0]), num(p[1])]) }));
+    const xs = list.flatMap((s) => s.pts.map((p) => p[0])).filter(fin);
+    if (!xs.length) throw new Error('sin puntos (series: [{name, points: [[x,y]]}])');
+    return drawSeries(list, range(P.range?.x, pad(Math.min(...xs), Math.max(...xs), 0.02)), range(P.range?.y, null));
+  }
+  const t = table();
+  drawSeries(t.series.map((s) => ({ name: s.name, pts: s.values.map((v, i) => [i, v]) })), [0, Math.max(1, t.labels.length - 1)], null);
+}
+function fn2d() {
+  const xr = range(P.range?.x, [-10, 10]), N = 480, list = [];
+  for (const f of P.functions || []) {
+    const o = typeof f === 'string' ? { expr: f } : f;
+    if (!on(o)) continue;
+    const g = hxExpr(o.expr), pts = [], e = Object.create(env);
+    for (let i = 0; i <= N; i++) { const x = xr[0] + ((xr[1] - xr[0]) * i) / N; e.x = x; pts.push([x, g(e)]); }
+    list.push({ name: o.name || o.expr, pts });
+  }
+  for (const c of (P.parametric || []).filter((c) => !c.z)) {
+    if (!on(c)) continue;
+    const gx = hxExpr(c.x), gy = hxExpr(c.y), tr = range(c.t, [0, 2 * Math.PI]), pts = [], e = Object.create(env);
+    for (let i = 0; i <= N; i++) { e.t = tr[0] + ((tr[1] - tr[0]) * i) / N; pts.push([gx(e), gy(e)]); }
+    list.push({ name: c.name || `(${c.x}, ${c.y})`, pts });
+  }
+  const px = list.flatMap((s) => s.pts.map((p) => p[0])).filter(fin);
+  drawSeries(list, (P.parametric || []).some((c) => !c.z) && !P.range?.x ? pad(Math.min(...px), Math.max(...px), 0.05) : xr, range(P.range?.y, null));
+}
+
+// ---- 3D: superficie z=f(x,y) y curvas paramétricas con z (canvas, se rota arrastrando) ----
+const view = { yaw: -0.7, pitch: 0.55 };
+let canvas;
+function scene3d() {
+  const quads = [], curves = [];
+  const surf = typeof P.surface === 'string' ? { z: P.surface } : P.surface;
+  const xr = range(P.range?.x, [-5, 5]), yr = range(P.range?.y, [-5, 5]);
+  let zlo = Infinity, zhi = -Infinity;
+  if (surf && on(surf)) {
+    const g = hxExpr(surf.z), G = 36, e = Object.create(env), z = [];
+    for (let i = 0; i <= G; i++) { z.push([]); for (let j = 0; j <= G; j++) { e.x = xr[0] + ((xr[1] - xr[0]) * i) / G; e.y = yr[0] + ((yr[1] - yr[0]) * j) / G; const v = g(e); z[i].push(v); if (fin(v)) { zlo = Math.min(zlo, v); zhi = Math.max(zhi, v); } } }
+    quads.push({ z, G });
+  }
+  for (const c of (P.parametric || []).filter((c) => c.z && on(c))) {
+    const gx = hxExpr(c.x), gy = hxExpr(c.y), gz = hxExpr(c.z), tr = range(c.t, [0, 2 * Math.PI]), e = Object.create(env), pts = [];
+    for (let i = 0; i <= 300; i++) { e.t = tr[0] + ((tr[1] - tr[0]) * i) / 300; const p = [gx(e), gy(e), gz(e)]; if (p.every(fin)) pts.push(p); }
+    curves.push(pts);
+  }
+  return { quads, curves, xr, yr, zr: fin(zlo) ? [zlo, zhi] : null, surf: !!quads.length };
+}
+function draw3d() {
+  const S = scene3d(), dpr = window.devicePixelRatio || 1, cw = 640, ch = 400;
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    let drag = null;
+    canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
+    canvas.addEventListener('pointerup', () => { drag = null; canvas.style.cursor = 'grab'; });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      view.yaw += (e.clientX - drag[0]) * 0.01;
+      view.pitch = Math.max(-1.5, Math.min(1.5, view.pitch + (e.clientY - drag[1]) * 0.01));
+      drag = [e.clientX, e.clientY];
+      draw3d();
+    });
+  }
+  canvas.width = cw * dpr; canvas.height = ch * dpr;
+  const ctx = canvas.getContext('2d'), cs = getComputedStyle(root.host);
+  const css = (n, d) => cs.getPropertyValue(n).trim() || d;
+  const accent = css('--accent', '#6aa9ff'), muted = css('--muted', '#888'), fg = css('--fg', '#ddd');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  // Todo se normaliza al cubo [-1,1]^3; los ejes se ven rotulados con sus rangos.
+  const all = S.curves.flat();
+  const rx = S.surf ? S.xr : [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))];
+  const ry = S.surf ? S.yr : [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+  const rz = S.zr || [Math.min(...all.map((p) => p[2])), Math.max(...all.map((p) => p[2]))];
+  const nz = (v, r) => (r[1] === r[0] ? 0 : (2 * (v - r[0])) / (r[1] - r[0]) - 1);
+  const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), k = 112;
+  const proj = (x, y, z) => { const a = x * cy - y * sy, b = x * sy + y * cy; return [cw / 2 + a * k, ch / 2 + 10 - (z * cp + b * sp) * k, b * cp - z * sp]; };
+  const line = (a, b, c, w = 1) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  const box = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => proj(x, y, -1));
+  for (let i = 0; i < 4; i++) line(box[i], box[(i + 1) % 4], muted, 0.6);
+  ctx.fillStyle = muted; ctx.font = '11px sans-serif';
+  const lab = (p, s) => ctx.fillText(s, p[0] + 4, p[1] + 3);
+  lab(proj(1.1, -1, -1), `x ${fmt(rx[0])}…${fmt(rx[1])}`); lab(proj(-1, 1.1, -1), `y ${fmt(ry[0])}…${fmt(ry[1])}`); lab(proj(-1, -1, 1.1), `z ${fmt(rz[0])}…${fmt(rz[1])}`);
+  line(proj(-1, -1, -1), proj(-1, -1, 1), muted, 0.6);
+  const cells = [];
+  for (const { z, G } of S.quads) for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
+    const zz = [z[i][j], z[i + 1][j], z[i + 1][j + 1], z[i][j + 1]];
+    if (!zz.every(fin)) continue;
+    const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b], n) => proj((2 * a) / G - 1, (2 * b) / G - 1, nz(zz[n], rz)));
+    cells.push({ q, depth: q.reduce((s, p) => s + p[2], 0), t: (zz.reduce((s, v) => s + v, 0) / 4 - rz[0]) / (rz[1] - rz[0] || 1) });
+  }
+  cells.sort((a, b) => b.depth - a.depth); // pintor: del fondo al frente
+  for (const c of cells) {
+    ctx.beginPath(); c.q.forEach((p, n) => (n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
+    ctx.fillStyle = `hsla(${230 - 190 * c.t},62%,${42 + 14 * c.t}%,.9)`; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 0.5; ctx.stroke();
+  }
+  S.curves.forEach((pts, n) => {
+    const q = pts.map((p) => proj(nz(p[0], rx), nz(p[1], ry), nz(p[2], rz)));
+    ctx.strokeStyle = n ? col(n) : accent; ctx.lineWidth = 2.2; ctx.beginPath(); q.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+  });
+  ctx.fillStyle = fg;
+  legend(S.curves.length ? (P.parametric || []).filter((c) => c.z && on(c)).map((c, n) => [c.name || `(${c.x}, ${c.y}, ${c.z})`, n ? col(n) : 'var(--accent)']) : [['arrastrá para rotar', 'var(--muted)']]);
+  show(canvas);
+}
+
+function draw() {
+  try {
+    const is3d = P.type === 'function' && (P.surface || (P.parametric || []).some((c) => c.z));
+    ({ bar, pie, candle, line, function: is3d ? draw3d : fn2d })[P.type]();
+  } catch (e) {
+    const d = document.createElement('div');
+    d.className = 'hw-err';
+    d.textContent = 'graficador: ' + e.message;
+    $('.plot').replaceChildren(d);
+  }
+}
+$('.t').textContent = P.title || '';
+hxControls($('.ctl'), P.controls, env, draw);
+draw();
+</script>

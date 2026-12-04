@@ -1,0 +1,20 @@
+<style>
+.d{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--radius,10px);background:var(--surface);padding:.6rem .8rem}
+.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono,monospace);font-size:.9em}
+button{font:inherit;cursor:pointer;border:0;border-radius:var(--radius-sm,6px);padding:.4rem .9rem;background:var(--accent);color:var(--accent-fg,#fff)}
+button:disabled{opacity:.6;cursor:default}
+.s{font-size:.8em;color:var(--muted)}
+</style>
+<div class="d"><span class="n"></span><button type="button">Descargar</button><span class="s"></span></div>
+<script>
+const f = String(hermes.params.file || '');
+const btn = root.querySelector('button'), st = root.querySelector('.s');
+root.querySelector('.n').textContent = hermes.params.label || f.split('/').pop() || f;
+btn.addEventListener('click', async () => {
+  btn.disabled = true;
+  st.textContent = 'descargando…';
+  try { await hermes.download(f); st.textContent = 'listo'; }
+  catch (e) { st.textContent = e.message; }
+  btn.disabled = false;
+});
+</script>

@@ -1,0 +1,11 @@
+{
+  "title": "Diagramador",
+  "description": "Diagramas SVG para explicar cosas. Parámetro elements: lista de elementos con posición, p. ej. {\"type\":\"rect\",\"x\":20,\"y\":20,\"width\":120,\"height\":50,\"rx\":8,\"text\":\"Hub\"}, {\"type\":\"circle\",\"cx\":300,\"cy\":80,\"r\":30,\"text\":\"DB\"}, {\"type\":\"line\",\"x1\":140,\"y1\":45,\"x2\":270,\"y2\":80,\"arrow\":true}, {\"type\":\"text\",\"x\":20,\"y\":120,\"text\":\"a = {a}\"}. Tipos: rect, circle, ellipse, line, polyline, polygon, path, text, g (con children). Cualquier atributo SVG pasa tal cual (fill, stroke, stroke-width, opacity, transform…). Valores dinámicos: un string \"=formula\" usa los controles (sliders/checkboxes) como variables, p. ej. \"x\":\"=20+a*10\". points y d aceptan listas ([[10,20],[30,\"=a\"]], [\"M\",10,20,\"L\",\"=a\",50]). show:\"nombre\" muestra el elemento solo si ese control vale distinto de 0; tip:\"texto\" es un tooltip; prompt:\"texto\" manda ese texto al chat al hacer clic. En los textos, {nombre} se reemplaza por el valor del control. Con text, el color del texto es text-color (por defecto el del tema). Opcionales: width/height del lienzo (640×360), title, controls: [{type:\"slider\",name,min,max,step?,value?,label?} | {type:\"checkbox\",name,label?,value?}]. No devuelve nada.",
+  "schema": {"type": "object", "properties": {
+    "elements": {"type": "array", "items": {"type": "object"}},
+    "controls": {"type": "array"},
+    "width": {"type": "number"}, "height": {"type": "number"}, "title": {"type": "string"}
+  }, "required": ["elements"]},
+  "defaults": {"width": 640, "height": 360},
+  "permissions": []
+}

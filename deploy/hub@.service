@@ -1,0 +1,29 @@
+# Hub de Hermes Desktop, una instancia por persona/puerto (unidad de usuario de systemd).
+#   cp deploy/hub@.service ~/.config/systemd/user/
+#   systemctl --user enable --now hub@7001      (la instancia %i = puerto o nombre de la persona)
+# Config en ~/.config/hermes-hub/%i.env (ver deploy/README.md). Para que arranque sin sesión: loginctl enable-linger $USER
+[Unit]
+Description=Hermes Hub (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/hermes-hub/%i.env
+ExecStart=%h/.local/bin/hub serve
+Restart=on-failure
+RestartSec=3
+
+# Endurecimiento que funciona en unidades de usuario (sin privilegios).
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=%h
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

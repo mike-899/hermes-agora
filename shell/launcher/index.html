@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hermes</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a22; --muted: #6b6b78; --line: #d8d8e0; --accent: #d89b04; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14141a; --fg: #ececf2; --muted: #9a9aa8; --line: #2e2e3a; } }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 16px system-ui, sans-serif; }
+  form { width: min(420px, calc(100% - 32px)); display: grid; gap: 12px; }
+  h1 { margin: 0; }
+  p { margin: 0; color: var(--muted); }
+  input, button { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; }
+  button { background: var(--accent); border-color: var(--accent); color: #1a1a22; font-weight: 600; cursor: pointer; }
+  .err { color: #c62828; }
+</style>
+</head>
+<body>
+<form id="f">
+  <h1>Hermes</h1>
+  <p>Dirección del Hub (o el enlace de emparejamiento que muestra <code>hub pair</code>).</p>
+  <input id="url" type="url" placeholder="http://100.x.y.z:7001" required autocomplete="off" autofocus>
+  <p class="err" id="err"></p>
+  <button>Conectar</button>
+</form>
+<script>
+  // La interfaz es la misma que la del navegador: este shell solo recuerda la dirección del Hub y navega a ella.
+  const KEY = 'hermes-hub-url'
+  const get = () => { try { return localStorage.getItem(KEY) } catch { return null } }
+  const err = (m) => (document.getElementById('err').textContent = m)
+  const go = (u) => { try { localStorage.setItem(KEY, new URL(u).origin) } catch {} ; location.href = u }
+  const forced = new URLSearchParams(location.search).has('cambiar')
+  const saved = get()
+  if (saved && !forced) location.replace(saved)
+  else if (saved) document.getElementById('url').value = saved
+  document.getElementById('f').addEventListener('submit', (e) => {
+    e.preventDefault()
+    try {
+      const u = new URL(document.getElementById('url').value.trim())
+      if (!/^https?:$/.test(u.protocol)) throw new Error()
+      go(u.href)
+    } catch { err('Dirección inválida: usá http://host:puerto o https://…') }
+  })
+</script>
+</body>
+</html>
