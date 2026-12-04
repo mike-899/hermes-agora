@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Etapa 1 + plugin: perfiles gael y amigo, cada uno con su banco privado person-<perfil> en el
+# Etapa 1 + plugin: perfiles alice y bob, cada uno con su banco privado person-<perfil> en el
 # Hindsight local (hindsight/start.sh) y el plugin project-memory. Se puede correr varias veces.
 # Modelo: Anthropic usando el login de Claude Code de esta máquina (provider claude-code).
 #
 # Dos modos (variable MODE):
-#   MODE=local (por defecto)  Entorno de prueba: dos perfiles (gael, amigo) bajo UN usuario Unix, banco person-<perfil>.
+#   MODE=local (por defecto)  Entorno de prueba: dos perfiles (alice, bob) bajo UN usuario Unix, banco person-<perfil>.
 #   MODE=per-user             Instalación real, un usuario Unix por persona: se corre una vez COMO ese usuario y
 #                             configura su perfil por defecto (~/.hermes) con banco person-{person} (= usuario Unix,
 #                             compartido por todos sus perfiles/bots) y admin_persons. Variables:
 #                               PROJECTS="inari secundaria"   proyectos que esta persona puede usar
-#                               ADMIN_PERSONS="gael"          usuarios Unix que verifican la cola
+#                               ADMIN_PERSONS="alice"          usuarios Unix que verifican la cola
 #                               PROJECT_MEMORY_QUEUE_PATH     cola compartida (ver project_memory/README.md)
-#                             Ej.:  MODE=per-user PROJECTS="inari" ADMIN_PERSONS="gael" ./setup-profiles.sh
+#                             Ej.:  MODE=per-user PROJECTS="inari" ADMIN_PERSONS="alice" ./setup-profiles.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 HINDSIGHT_URL="${HINDSIGHT_URL:-http://127.0.0.1:8888}"
@@ -45,9 +45,9 @@ EOF
   exit 0
 fi
 
-declare -A PROJECTS=([gael]="inari secundaria" [amigo]="inari")
+declare -A PROJECTS=([alice]="inari secundaria" [bob]="inari")
 
-for p in gael amigo; do
+for p in alice bob; do
   home="$HOME/.hermes/profiles/$p"
   [ -d "$home" ] || hermes profile create "$p" --no-credentials
 
@@ -73,11 +73,11 @@ EOF
   list=$(printf '"%s",' ${PROJECTS[$p]}); list="[${list%,}]"
   hermes -p "$p" config set plugins.entries.project-memory.settings.hindsight_url "$HINDSIGHT_URL"
   hermes -p "$p" config set plugins.entries.project-memory.settings.projects "$list"
-  hermes -p "$p" config set plugins.entries.project-memory.settings.admin_profiles '["gael"]'
+  hermes -p "$p" config set plugins.entries.project-memory.settings.admin_profiles '["alice"]'
 done
 
-# Trampa 4 del diseño: que el amigo no use tus credenciales de git/ssh.
-hermes -p amigo config set terminal.home_mode profile
+# Trampa 4 del diseño: que Bob no use tus credenciales de git/ssh.
+hermes -p bob config set terminal.home_mode profile
 # El gateway local compartido mantiene cargado el código viejo del plugin: reiniciarlo.
 hermes gateway stop >/dev/null 2>&1 || true
-echo "Listo. Probá: hermes -p amigo chat"
+echo "Listo. Probá: hermes -p bob chat"

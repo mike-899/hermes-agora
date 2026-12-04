@@ -2,8 +2,8 @@
 """Copia los documentos de bancos privados `person-<perfil>` a `person-<usuario Unix>` (PLAN §16).
 
 Uso (solo stdlib; por defecto NO escribe nada):
-  python migrate_private_banks.py --map person-gael=person-gaelp            # simulacro
-  python migrate_private_banks.py --map person-gael=person-gaelp --apply    # escribe en el destino
+  python migrate_private_banks.py --map person-alice=person-<usuario>            # simulacro
+  python migrate_private_banks.py --map person-alice=person-<usuario> --apply    # escribe en el destino
 
 Qué hace: lista los documentos del banco origen (GET /documents), lee el texto original de cada uno y lo
 vuelve a guardar en el destino (POST /memories) con el MISMO document_id, fecha, metadata y tags. Hindsight
@@ -68,7 +68,7 @@ def migrate(url, src, dst, apply):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--url", default=os.environ.get("HINDSIGHT_URL", "http://127.0.0.1:8888"))
-    ap.add_argument("--map", action="append", required=True, metavar="ORIGEN=DESTINO", help="p. ej. person-gael=person-gaelp")
+    ap.add_argument("--map", action="append", required=True, metavar="ORIGEN=DESTINO", help="p. ej. person-alice=person-<usuario>")
     ap.add_argument("--apply", action="store_true", help="escribir en el destino (sin esto es un simulacro)")
     a = ap.parse_args(argv)
     print("MODO:", "APLICAR" if a.apply else "simulacro (no se escribe nada)")

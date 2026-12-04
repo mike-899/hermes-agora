@@ -1,6 +1,6 @@
 # Estado de la implementación (2026-12-04)
 
-Código nuevo desde cero (no reutiliza `spike/`).
+Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el historial de git).
 
 ## Hub (`hub/`, Rust)
 - **Una conexión de larga vida al gateway** (`hermes gateway attach --json --start`), compartida por todos los clientes; reconexión con espera creciente (1→30 s). Hallazgo 5 del spike resuelto.
@@ -27,8 +27,8 @@ Código nuevo desde cero (no reutiliza `spike/`).
 - Banco privado por persona: la plantilla admite `{person}` (= usuario Unix); `{profile}` sigue funcionando. Para la instalación con un usuario por persona usar `"bank_id_template": "person-{person}"`.
 - Admin por persona: setting `admin_persons` (usuarios Unix); `admin_profiles` se mantiene por compatibilidad.
 - La cola ya se crea con permisos 660 (grupo común); falta decidir qué usuario corre Hindsight (§12).
-- `setup-profiles.sh` (entorno local de prueba, dos perfiles bajo un mismo usuario) **no se cambió**: ahí `{person}` juntaría los bancos de `gael` y `amigo`.
-- Sin hacer: migrar los bancos `person-gael`/`person-amigo` existentes.
+- `scripts/setup-profiles.sh` (entorno local de prueba, dos perfiles bajo un mismo usuario) **no se cambió**: ahí `{person}` juntaría los bancos de `alice` y `bob`.
+- Sin hacer: migrar los bancos `person-alice`/`person-bob` existentes.
 
 ## Fase 2 + servidor MCP (2026-12-04)
 
@@ -57,7 +57,7 @@ Código nuevo desde cero (no reutiliza `spike/`).
 - Hub: al conectarse al gateway anuncia `client.capabilities {server_requests: true}` (sin eso el gateway falla de entrada aprobaciones/clarify/secret). Revocar cierra las conexiones del dispositivo en ≤3 s. `hub pair` imprime un QR con `<HUB_PUBLIC_URL|http://HUB_ADDR>/#token=…`; la web lee `#token=`, inicia sesión y limpia el fragmento.
 - Despliegue: `deploy/hub@.service` + `deploy/README.md`.
 - Web: setup guiado de proyecto (modal), tarjetas clarify/secret (respuesta con frame JSON-RPC del mismo id), barra de estado (modo, tokens, contexto), tokens `--dark-*` para paleta oscura por proyecto, composer que crece en Firefox. El costo por chat no viene en `session.usage` del gateway; se muestra el del proyecto.
-- Plugin: `scripts/migrate_private_banks.py` (simulacro por defecto), `setup-profiles.sh` con `MODE=per-user`, `PROJECT_MEMORY_QUEUE_PATH`.
+- Plugin: `scripts/migrate_private_banks.py` (simulacro por defecto), `scripts/setup-profiles.sh` con `MODE=per-user`, `PROJECT_MEMORY_QUEUE_PATH`.
 
 ### MCP conectado al Hermes local (2026-12-04)
 - Estado del Hub en `~/.local/state/hermes-hub` (antes en un directorio temporal). Dispositivos: `browser-test`, `mcp-test`, `hermes-agent`.
@@ -106,3 +106,74 @@ Código nuevo desde cero (no reutiliza `spike/`).
 - **Sistema de actualizaciones**: el Hub sirve `$HUB_SHELL` en `/shell/`. Escritorio: `update.rs` consulta `latest.json` al cargar el Hub (AppImage firmado, pregunta antes de instalar). Android: `Updater.kt` consulta `android.json` (APK + sha256; el usuario confirma la instalación). Todo se publica con `scripts/release.sh` (**el script no se ha ejecutado de punta a punta todavía**).
 - **Documentación agéntica**: `CLAUDE.md` exige que cada cambio se refleje en escritorio y Android y se publique como actualización.
 - Capturas del README: solo pantalla vacía y diálogo de proyecto nuevo; faltan chat, pizarra y widgets (requieren una sesión real).
+
+## Setup conversacional + barra lateral (sin versionar)
+- El setup del Home ya no es un wizard (se borró `HomeSetup.svelte`): arranca el mismo agente de setup que un proyecto nuevo, con un primer mensaje que lo orienta al Home. Sin probar en vivo; no se crea el bot personal automáticamente (el agente no tiene herramienta para eso).
+- Barra derecha: Proyecto, Contexto (uso, prompt, herramientas, skills, mensajes) y Conectores (MCP). Se quitó "Tema". Sin desglose de tokens por categoría (el gateway no lo expone); sin probar visualmente.
+- Pendiente: subir versión con `scripts/release.sh`, build de shell/Android.
+
+
+## Pendientes y sin probar
+(Absorbe el antiguo `ToDo.md`.)
+
+### Pruebas en vivo pendientes
+- [ ] Probar el replay con un corte a mitad de turno (`session.events.since`).
+- [ ] Probar en un celular real.
+- [ ] Ver en pantalla: modo claro, tarjeta de aprobación, herramientas, línea de razonamiento, cursor de streaming.
+- [ ] Probar en vivo: tarjetas clarify/secret, barra de estado, handshake `client.capabilities`.
+- [ ] Fase 4: probar en pantalla los menús (en particular que `cron.manage` acepte el id en `name`) y el tipo `dashboard`; menú de configuración con escritura.
+- [ ] Fase 5: reiniciar el gateway de Hermes y probar con un agente real; el tope de 2 y el evento a la web en pantalla quedan sin probar.
+- [ ] Fase 8: probar en pantalla los modos `main` y `button` y los nodos `tabs`/`table`/`widget`.
+- [ ] Bot de proyecto leyendo `project-<slug>` y la UI de bots en navegador.
+
+### Plugin `project-memory`
+- [ ] Migrar los bancos `person-alice` / `person-bob` al nombre por persona sin perder datos (script listo en `project_memory/scripts/migrate_private_banks.py`, falta correrlo con `--apply`).
+- [ ] Decidir qué usuario corre Hindsight (ruta común de la cola: `PROJECT_MEMORY_QUEUE_PATH` + grupo/setgid documentados en el README del plugin).
+
+### Servidor `el servidor`
+- [ ] Swapfile (~4 GB) o zram.
+- [ ] Migrar Hermes fuera de root (ensayo de `hermes import`, un perfil por usuario).
+- [ ] Usuarios Unix `alice` y `bob` con linger, home 700.
+- [ ] Hub escuchando solo en la IP de Tailscale, un puerto por persona.
+- [ ] Verificar `hermes gateway attach` desde systemd de usuario y varios gateways en el mismo host.
+
+### Mejoras y fases siguientes
+- [x] Tema y widgets en `<proyecto>/.hermes-ui/` + índice SQLite (`rusqlite`), con migración. Sin probar en vivo: depende de que la web mande `cwd` en `chat.create` (o llamar `hub.project.register`); sin registro sigue en `$HUB_STATE`.
+- [x] Respuesta parcial tras refrescar: se reaplican los eventos posteriores al último `message.complete`. Falta probar con un corte real (posible duplicado si el historial ya trae el texto en curso).
+- [ ] Seguridad de widgets. Corrección: la nota vieja era falsa; solo los builtin corren nativos, el resto va en iframe sandbox sin `same-origin`, CSP sin red y permisos aprobados por widget (ya hecho; la aprobación ahora incluye hash de la plantilla). Falta: firmar widgets, que el Hub no deje al widget declarar sus propios permisos, restringir qué herramientas puede llamar `hermes.mcp`, guardar la aprobación en el Hub en vez de localStorage.
+- [x] `hermes.system.*` (Tauri): leer/escribir archivo, abrir, notificar, portapapeles; deny por defecto con diálogo nativo en cada llamada. Sin probar en la app real. Falta: computer use; verificar que Tauri permita invocar desde la página remota (quizá capability con `remote.urls`); `fsRead/fsWrite` sin restricción de rutas (solo la confirmación); `open` en Windows sin probar.
+- [x] API de widgets: vista, herramientas MCP y datos propios (`hermes.view/mcp/store`) ya existían.
+- [ ] Instrucciones de widgets bien implementadas. Hoy hay un parche: un párrafo agregado a `~/.hermes/SOUL.md` (respaldo en `SOUL.md.bak-hub`), global y que también afecta a Hermes Desktop. Opciones: contexto que el Hub antepone por sesión, o un skill/plugin de Hermes.
+- [x] **Fase 6 — Pizarra**: SVG propia montada (botón «Pizarra» en el panel derecho), guardada por proyecto en el Hub (`hub.wb.get/set`), el agente dibuja con las tools MCP `wb_add_shape/add_text/get/clear` y se recarga con `hub.wb.changed`; deshacer/rehacer, redimensionar, editar texto (doble clic). Sin probar en pantalla. Pendiente: medir con «bench 500/2000» en celular real; `wb.add_latex` y rotación/selección múltiple no hechos.
+- [ ] Fase 7: falta el móvil (Android: NDK, `cmdline-tools`, targets de Rust, `cargo tauri android init`).
+- [x] **Chats compartidos**: roles, consentimiento y `chats_ask_private*` en `hub/src/commons.rs`; el actor ahora es el dispositivo del token (en MCP, solo `hermes-agent` puede actuar con `user`; `mcp.call` de widgets no tiene identidad y se rechaza). Entrega mediada por el dueño: tarjeta «Peticiones compartidas» (permitir/negar y escribir el extracto a mano), sin puente entre Hubs. Sin probar con dos Hubs/personas reales: crear un dispositivo por persona en el Hub `commons` (`hub pair <persona>`) y uno `hermes-agent`; el primer `commons.member.set` queda admin.
+- [ ] **WhatsApp `@bob`** (puente Baileys, perfil con herramientas limitadas).
+
+### Sin verificar (del plan §12)
+- [ ] El MCP de `agent-workspace-linux` con varias sesiones a la vez.
+- [ ] Que una imagen devuelta por MCP llegue al modelo como imagen.
+- [ ] Opciones reales de `hermes import` entre usuarios.
+
+### Release v0.1
+- [ ] Ejecutar `scripts/release.sh` de punta a punta y probar la autoactualización real (escritorio y Android) subiendo 0.1.1.
+- [ ] Capturas del README: chat, pizarra, widgets (hoy solo 2).
+
+## Setup: view_patch "la vista no existe" (hermes-ui apunta a otro Hub)
+- Causa: `~/.hermes/config.yaml` fija `hermes-ui` en `http://127.0.0.1:7001/mcp`; si el chat lo creó otro Hub (p. ej. pruebas en :7002, otro `HUB_STATE`) la vista no existe en el que atiende el MCP.
+- Cambio (hub/src/views.rs): `view_load` (usado por view_get/view_patch/view_set_layout) ahora dice qué Hub atendió (HUB_ADDR + estado) y que probablemente hermes-ui apunta a otro Hub; `SETUP_PROMPT` indica no afirmar que se publicó si view_patch falla y avisar al usuario.
+- Sin probar: con un Hermes real contra dos Hubs; el Hub no puede reconfigurar el MCP (el arreglo real es usar el mismo Hub o apuntar config.yaml al correcto).
+
+## Repo, README y pantalla de acceso (2026-12-04)
+- Pantalla de acceso: campo «Cambiar de Hub» (dirección o enlace de emparejamiento) y botón «Cerrar sesión» durante el setup. Sin probar en el shell: en escritorio/Android navegar a otro Hub no actualiza la dirección guardada por `launcher/index.html` (usar «Cambiar de Hub…» del menú de escritorio).
+- Setup del Home sin proyecto con carpeta: abre «Nuevo proyecto» (en el shell `prompt()` está bloqueado).
+- Se eliminaron `ToDo.md` (pasó a «Pendientes y sin probar» arriba) y `spike/`; `setup-profiles.sh` pasó a `scripts/`.
+- Capturas del README (`docs/img/`, 2x) tomadas con Chromium headless contra un Hub de pruebas en :7002 y haiku. Las variantes y la pizarra se publicaron por el endpoint MCP del Hub con las mismas herramientas (`view_patch`, `wb_*`), porque el MCP de Hermes de esta máquina apunta a :7001.
+
+## v0.1.1 · limpieza, landing y guías
+- Se sacó del repo todo lo personal (nombres, IPs, rutas, `demo/`, `spike/`); quedan placeholders. El historial del commit `f9e2e8a` **todavía contiene** el contenido viejo.
+- Capturas rehechas con la pizarra nueva (barra de iconos) y widgets (`widgets-*.webp`); ruta de pruebas enmascarada en `setup-2`. Variantes y pizarra de las capturas se publicaron vía `/mcp` del Hub de pruebas.
+- Landing de GitHub Pages en `docs/index.html` (+ `.nojekyll`). **Sin probar el despliegue**: hay que activar Pages en Settings → Pages → rama `main`, carpeta `/docs`.
+- `AGENTS.md` es la guía; `CLAUDE.md` es un symlink. Nuevo `CONTRIBUTING.md`.
+- Versión subida a 0.1.1 en hub, web, shell y Android. **No se corrió `release.sh`**: shell y APK no se recompilaron ni se publicó el update.
+- Tests: web 24 ok, Hub 23 ok; `npm run check` mantiene el error previo de `node:fs`.
+- Sin probar: variantes de estética con un único Hub real, «Cambiar de Hub» en el shell, Android.

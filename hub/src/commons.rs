@@ -137,21 +137,21 @@ mod tests {
     #[test]
     fn roles_and_consent_flow() {
         let d = std::env::temp_dir().join(format!("hub-commons-{}", std::process::id()));
-        member_set(&d, "gael", "gael", "admin").unwrap(); // arranque
-        assert!(member_set(&d, "amigo", "amigo", "admin").is_err());
-        member_set(&d, "gael", "amigo", "colaborador").unwrap();
-        member_set(&d, "gael", "ana", "lector").unwrap();
-        assert!(member_set(&d, "gael", "gael", "lector").is_err()); // último admin
-        assert!(ask_request(&d, "ana", "gael", "c1", "¿qué dijo?").is_err()); // lector no pregunta
-        assert!(ask_request(&d, "amigo", "nadie", "c1", "x").is_err());
-        let a = ask_request(&d, "amigo", "gael", "c1", "¿qué dijo?").unwrap();
+        member_set(&d, "alice", "alice", "admin").unwrap(); // arranque
+        assert!(member_set(&d, "bob", "bob", "admin").is_err());
+        member_set(&d, "alice", "bob", "colaborador").unwrap();
+        member_set(&d, "alice", "ana", "lector").unwrap();
+        assert!(member_set(&d, "alice", "alice", "lector").is_err()); // último admin
+        assert!(ask_request(&d, "ana", "alice", "c1", "¿qué dijo?").is_err()); // lector no pregunta
+        assert!(ask_request(&d, "bob", "nadie", "c1", "x").is_err());
+        let a = ask_request(&d, "bob", "alice", "c1", "¿qué dijo?").unwrap();
         let id = a["id"].as_str().unwrap();
-        assert!(ask_answer(&d, "gael", id, "x").is_err()); // sin consentimiento
-        assert!(ask_resolve(&d, "amigo", id, true).is_err()); // solo el dueño
-        ask_resolve(&d, "gael", id, true).unwrap();
-        assert!(ask_resolve(&d, "gael", id, false).is_err());
-        ask_answer(&d, "gael", id, "resumen").unwrap();
-        assert_eq!(ask_result(&d, "amigo", id).unwrap()["answer"], "resumen");
+        assert!(ask_answer(&d, "alice", id, "x").is_err()); // sin consentimiento
+        assert!(ask_resolve(&d, "bob", id, true).is_err()); // solo el dueño
+        ask_resolve(&d, "alice", id, true).unwrap();
+        assert!(ask_resolve(&d, "alice", id, false).is_err());
+        ask_answer(&d, "alice", id, "resumen").unwrap();
+        assert_eq!(ask_result(&d, "bob", id).unwrap()["answer"], "resumen");
         assert!(ask_result(&d, "ana", id).is_err());
         let _ = std::fs::remove_dir_all(d);
     }

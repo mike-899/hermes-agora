@@ -12,6 +12,7 @@
   let v = $state({ x: 0, y: 0, k: 1 })
   let result = $state('')
   let svg: SVGSVGElement
+  const ICONS: Record<string, string> = {"select": "M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.12 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.12a.5.5 0 0 1-.95.06z", "hand": "M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15", "rectangle": "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "ellipse": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "line": "M5 19L19 5", "arrow": "M5 12h14M12 5l7 7-7 7", "freedraw": "M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z", "text": "M4 7V4h16v3M9 20h6M12 4v16", "save": "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3", "open": "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12", "undo": "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11", "redo": "m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13", "clear": "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", "bench": "M12 14l4-4M3.34 19a10 10 0 1 1 17.32 0"}
   const tools = ['select', 'hand', 'rectangle', 'ellipse', 'line', 'arrow', 'freedraw', 'text'] as const
 
   const sync = () => (els = [...board.elements])
@@ -169,17 +170,29 @@
   }
 </script>
 
+{#snippet ic(n: string)}
+  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICONS[n]} /></svg>
+{/snippet}
+
 <svelte:window onkeydown={key} />
 <div class="wb">
   <div class="bar">
-    {#each tools as t}<button class:on={tool === t} onclick={() => (tool = t)}>{t}</button>{/each}
-    <button onclick={save}>guardar</button>
-    <label>abrir<input type="file" accept=".json,.excalidraw" onchange={open} hidden /></label>
-    <button onclick={() => runBench(500)}>bench 500</button>
-    <button onclick={() => runBench(2000)}>bench 2000</button>
-    <button onclick={() => (board.undo(), sync(), persist())}>deshacer</button>
-    <button onclick={() => (board.redo(), sync(), persist())}>rehacer</button>
-    <button onclick={() => edit(() => board.clear())}>limpiar</button>
+    <div class="grp">
+      {#each tools as t}<button class:on={tool === t} title={t} aria-label={t} onclick={() => (tool = t)}>{@render ic(t)}</button>{/each}
+    </div>
+    <div class="grp">
+      <button title="Deshacer" aria-label="Deshacer" onclick={() => (board.undo(), sync(), persist())}>{@render ic('undo')}</button>
+      <button title="Rehacer" aria-label="Rehacer" onclick={() => (board.redo(), sync(), persist())}>{@render ic('redo')}</button>
+      <button title="Limpiar" aria-label="Limpiar" onclick={() => edit(() => board.clear())}>{@render ic('clear')}</button>
+    </div>
+    <div class="grp">
+      <button title="Guardar" aria-label="Guardar" onclick={save}>{@render ic('save')}</button>
+      <label class="btn" title="Abrir" aria-label="Abrir">{@render ic('open')}<input type="file" accept=".json,.excalidraw" onchange={open} hidden /></label>
+    </div>
+    <div class="grp">
+      <button title="Bench 500" aria-label="Bench 500" onclick={() => runBench(500)}>{@render ic('bench')}<small>500</small></button>
+      <button title="Bench 2000" aria-label="Bench 2000" onclick={() => runBench(2000)}>{@render ic('bench')}<small>2000</small></button>
+    </div>
     <span>{result}</span>
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -207,7 +220,12 @@
 
 <style>
   .wb { display: flex; flex-direction: column; height: 100%; }
-  .bar { display: flex; gap: 4px; flex-wrap: wrap; padding: 4px; align-items: center; }
-  .on { outline: 2px solid var(--accent, #36f); }
-  svg { flex: 1; width: 100%; touch-action: none; background: var(--surface, #fff); }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 8px; align-items: center; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+  .grp { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); }
+  .bar button, .btn { display: inline-flex; align-items: center; gap: 3px; justify-content: center; min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+  .bar button:hover, .btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+  .bar button.on { background: var(--accent, #36f); color: #fff; }
+  .ic { width: 18px; height: 18px; }
+  small { font-size: 10px; opacity: 0.7; }
+  svg:not(.ic) { flex: 1; width: 100%; touch-action: none; background: var(--surface, #fff); }
 </style>

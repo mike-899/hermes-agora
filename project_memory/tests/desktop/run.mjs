@@ -19,18 +19,18 @@ assert.deepEqual(Object.keys(byId).sort(), ['chip', 'open', 'pane'])
 const render = c => renderToStaticMarkup(c.render())
 
 const snap = {
-  profile: 'gael', is_admin: true, projects: ['inari', 'secundaria'], project: 'inari',
+  profile: 'alice', is_admin: true, projects: ['inari', 'secundaria'], project: 'inari',
   bank: 'project-inari', source: 'marker',
-  pending: [{ id: 7, project: 'inari', kind: 'decision', author: 'amigo', content: 'Inari usa Postgres 17.', created_at: 1 }]
+  pending: [{ id: 7, project: 'inari', kind: 'decision', author: 'bob', content: 'Inari usa Postgres 17.', created_at: 1 }]
 }
 globalThis.__query = { data: snap, isLoading: false, error: null }
 let html = render(byId.pane)
-for (const s of ['Memoria de proyecto', 'gael · admin', 'project-inari', 'por .hermes/project.yaml',
+for (const s of ['Memoria de proyecto', 'alice · admin', 'project-inari', 'por .hermes/project.yaml',
   'Propuestas pendientes (1)', 'Inari usa Postgres 17.', 'Verificar', 'Rechazar', 'secundaria']) assert.ok(html.includes(s), s)
 assert.deepEqual(globalThis.__lastKey.slice(0, 2), ['project-memory', 'state'])
 assert.ok(render(byId.chip).includes('◆ inari · 1 pendiente'))
 
-globalThis.__query = { data: { ...snap, is_admin: false, profile: 'amigo' }, isLoading: false, error: null }
+globalThis.__query = { data: { ...snap, is_admin: false, profile: 'bob' }, isLoading: false, error: null }
 html = render(byId.pane)
 assert.ok(html.includes('solo lectura') && !html.includes('Verificar'), 'no admin sin botones')
 assert.ok(!render(byId.chip).includes('pendiente'))

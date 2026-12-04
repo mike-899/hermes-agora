@@ -8,19 +8,18 @@ Está instalado y funcionando, probado de punta a punta con Hermes v0.23.2 y Cla
 
 - **Servidor Hindsight 1.2.1**: corre en `127.0.0.1:8888` con [hindsight/start.sh](../hindsight/start.sh), Postgres embebido y Claude Code (`haiku`) para extraer hechos. Para que arranque solo, instalá el servicio de usuario:
   ```bash
-  ln -sf /mnt/shared/Proyectos/Hermes-Agora/hindsight/hindsight.service ~/.config/systemd/user/ && systemctl --user enable --now hindsight
+  ln -sf /ruta/a/hermes-agora/hindsight/hindsight.service ~/.config/systemd/user/ && systemctl --user enable --now hindsight
   ```
   Antes, cerrá el `start.sh` que esté corriendo a mano.
-- **Perfiles** `gael` y `amigo`, creados por [setup-profiles.sh](../setup-profiles.sh): proveedor Hindsight con banco privado `person-<perfil>`, este plugin, y `terminal.home_mode: profile` para el amigo.
-- **Repos de demo** con archivo marcador: `demo/inari` y `demo/secundaria`.
+- **Perfiles** `alice` y `bob`, creados por [setup-profiles.sh](../setup-profiles.sh): proveedor Hindsight con banco privado `person-<perfil>`, este plugin, y `terminal.home_mode: profile` para Bob.
 
 Qué se comprobó con Hermes real:
 
-1. Dentro de `demo/inari`, el agente del amigo detectó `inari` por el archivo marcador y propuso un hecho (#1).
-2. El amigo no pudo verificarlo (no está en `admin_profiles`). Gael lo verificó y se publicó en `project-inari`.
-3. En una sesión nueva, el amigo respondió con el hecho sin usar herramientas, citando "verificado por gael". El hecho le llegó por la inyección automática del turno.
-4. Gael, en `demo/secundaria`, no recibió nada de Inari.
-5. Gael recuerda un dato personal; el amigo no lo sabe.
+1. Dentro de `~/proyectos/inari`, el agente de Bob detectó `inari` por el archivo marcador y propuso un hecho (#1).
+2. Bob no pudo verificarlo (no está en `admin_profiles`). Alice lo verificó y se publicó en `project-inari`.
+3. En una sesión nueva, Bob respondió con el hecho sin usar herramientas, citando "verificado por alice". El hecho le llegó por la inyección automática del turno.
+4. Alice, en `~/proyectos/secundaria`, no recibió nada de Inari.
+5. Alice recuerda un dato personal; Bob no lo sabe.
 
 **Trampas que encontré:**
 - Las sesiones locales que pasan por el gateway (por ejemplo `chat -q ... --oneshot`) llegan al comando con `platform="local"` y no con `source=None`. Ya está corregido.
@@ -32,7 +31,7 @@ Qué se comprobó con Hermes real:
 Copiá la carpeta en `$HERMES_HOME/plugins/` de cada perfil (`~/.hermes/plugins/` para el perfil por defecto, `~/.hermes/profiles/<nombre>/plugins/` para los demás) y habilitala:
 
 ```bash
-hermes -p amigo plugins enable project-memory
+hermes -p bob plugins enable project-memory
 ```
 
 Config en el `config.yaml` de cada perfil:
@@ -43,8 +42,8 @@ plugins:
     project-memory:
       settings:
         hindsight_url: http://localhost:8888
-        projects: [inari, secundaria]     # en el perfil del amigo: [inari]
-        admin_profiles: [gael]
+        projects: [inari, secundaria]     # en el perfil de Bob: [inari]
+        admin_profiles: [alice]
         # opcionales: project_bank_template, inject_limit (6), queue_path, min_reranker (sin piso), timeout (10)
 ```
 
@@ -61,16 +60,16 @@ project: inari
 [setup-profiles.sh](../setup-profiles.sh) tiene dos modos. `MODE=local` (por defecto) es el entorno de prueba de dos perfiles bajo un mismo usuario. Para la instalación real, cada persona corre **como su usuario**:
 
 ```bash
-MODE=per-user PROJECTS="inari" ADMIN_PERSONS="gael" ./setup-profiles.sh
+MODE=per-user PROJECTS="inari" ADMIN_PERSONS="alice" ./setup-profiles.sh
 ```
 
-Eso deja `bank_id_template: person-{person}` (la persona es el usuario Unix; todos sus perfiles y bots comparten el banco) y `admin_persons` en el plugin. No usar este modo con los perfiles `gael` y `amigo` de un mismo usuario: `{person}` juntaría sus bancos.
+Eso deja `bank_id_template: person-{person}` (la persona es el usuario Unix; todos sus perfiles y bots comparten el banco) y `admin_persons` en el plugin. No usar este modo con los perfiles `alice` y `bob` de un mismo usuario: `{person}` juntaría sus bancos.
 
 Para llevar los bancos viejos `person-<perfil>` al nombre por persona (nunca borra el origen; simulacro por defecto):
 
 ```bash
-python project_memory/scripts/migrate_private_banks.py --map person-gael=person-<usuario>          # mira qué copiaría
-python project_memory/scripts/migrate_private_banks.py --map person-gael=person-<usuario> --apply  # copia
+python project_memory/scripts/migrate_private_banks.py --map person-alice=person-<usuario>          # mira qué copiaría
+python project_memory/scripts/migrate_private_banks.py --map person-alice=person-<usuario> --apply  # copia
 ```
 
 Copia los documentos originales con su mismo `document_id` (se puede repetir sin duplicar); Hindsight vuelve a extraer los hechos con su LLM.
@@ -81,7 +80,7 @@ La cola es un SQLite. Con varios usuarios tiene que estar en un directorio de gr
 
 ```bash
 sudo groupadd hermes-mem
-sudo usermod -aG hermes-mem gael && sudo usermod -aG hermes-mem amigo   # y volver a iniciar sus sesiones/servicios
+sudo usermod -aG hermes-mem alice && sudo usermod -aG hermes-mem bob   # y volver a iniciar sus sesiones/servicios
 sudo install -d -m 2770 -g hermes-mem /srv/hermes-shared                # setgid: los archivos nuevos heredan el grupo
 # cada usuario: PROJECT_MEMORY_QUEUE_PATH=/srv/hermes-shared/queue.db
 ```
@@ -159,18 +158,18 @@ Leí Hermes (`NousResearch/hermes-agent`, commit `3f5a11f6`, 17 nov 2026) y Hind
 
 ### Cambios al diseño
 
-1. **Lista `projects` por perfil, que falla cerrada.** Con el diseño original, el perfil del amigo podía hacer `/project use secundaria`, o un repo clonado con un `.hermes/project.yaml` falso podía apuntarlo a otro banco. Ahora un perfil solo ve los proyectos de su lista, y una lista vacía significa ningún proyecto.
-2. **La cola es compartida entre perfiles.** `ctx.state` es por perfil, así que la cola no puede vivir ahí: si el amigo propone, vos tenés que ver la propuesta. Va en `queue_path` (por defecto `~/.hermes/project-memory/queue.db`), fuera de `profiles/`.
+1. **Lista `projects` por perfil, que falla cerrada.** Con el diseño original, el perfil de Bob podía hacer `/project use secundaria`, o un repo clonado con un `.hermes/project.yaml` falso podía apuntarlo a otro banco. Ahora un perfil solo ve los proyectos de su lista, y una lista vacía significa ningún proyecto.
+2. **La cola es compartida entre perfiles.** `ctx.state` es por perfil, así que la cola no puede vivir ahí: si Bob propone, vos tenés que ver la propuesta. Va en `queue_path` (por defecto `~/.hermes/project-memory/queue.db`), fuera de `profiles/`.
 3. **Filtro de credenciales** al proponer (prefijos `sk-`, `ghp_`, `AKIA`, JWT, `password=`...). Es una ayuda, no reemplaza la revisión.
 4. **Sin piso de relevancia por defecto.** Probé `reranker >= 0.25`, como sugiere la guía del proveedor, pero el reranker local le da ~0,003 a un hecho escueto y verificado (`as=d` frente a "¿cuánto vale as?") y lo descartaba. Como el banco del proyecto es chico y curado, se inyectan los 6 más relevantes sin corte. `min_reranker` lo vuelve a activar, solo para la inyección automática.
 5. **Si publicar falla, la propuesta vuelve a pendiente**, así no se pierde.
 6. **Los proyectos nativos de Hermes cuentan.** Si la conversación está dentro de un proyecto de Hermes (Desktop → Proyectos, `$HERMES_HOME/projects.db`), se usa su slug. Orden: `/project use` > proyecto de Hermes > `.hermes/project.yaml`. Los proyectos nativos son por perfil: dos perfiles comparten memoria cuando sus proyectos tienen el mismo slug (`asd`) y los dos lo tienen en `projects`. `"*"` en `projects` habilita cualquier proyecto.
 7. **El banco del proyecto guarda texto literal.** Al verificar, el plugin configura el banco con `retain_extraction_mode: verbatim` y `enable_observations: false`. En el modo por defecto, el LLM de Hindsight decide qué guardar: descartó `as=d` entero y agregó hechos derivados que nadie verificó ("Gaël propuso el hecho…").
-8. **Aviso en cada turno.** Cuando hay proyecto activo, el turno lleva una nota que dice que la memoria del proyecto se escribe con `project_memory_propose`. Sin esa nota, el agente usaba `hindsight_retain` o `memory`, que son privados: `as=d` terminó en `person-gael` y por eso aparecía en otros proyectos.
+8. **Aviso en cada turno.** Cuando hay proyecto activo, el turno lleva una nota que dice que la memoria del proyecto se escribe con `project_memory_propose`. Sin esa nota, el agente usaba `hindsight_retain` o `memory`, que son privados: `as=d` terminó en `person-alice` y por eso aparecía en otros proyectos.
 
 ### Riesgos que quedan
 
-- **Las claves están en disco.** La clave del plugin puede escribir en `project-*`. Un agente con terminal que la lea desde `.env` puede saltarse la cola. La clave del proveedor tampoco separa bancos. La solución es la del diseño: el terminal del amigo en Docker, montando solo la carpeta de Inari. Además, `StaticKeysTenantExtension` con un tenant por persona y otro compartido para los proyectos convierte la separación de bancos privados en una pared de verdad.
+- **Las claves están en disco.** La clave del plugin puede escribir en `project-*`. Un agente con terminal que la lea desde `.env` puede saltarse la cola. La clave del proveedor tampoco separa bancos. La solución es la del diseño: el terminal de Bob en Docker, montando solo la carpeta de Inari. Además, `StaticKeysTenantExtension` con un tenant por persona y otro compartido para los proyectos convierte la separación de bancos privados en una pared de verdad.
 - **La vinculación usa el `session_id`.** Si Hermes rota la sesión (por ejemplo, al comprimir), la vinculación de `/project use` se pierde y hay que repetirla. Con el archivo marcador eso no pasa.
 - Todavía no está probado contra un Hermes y un Hindsight reales. Las pruebas usan fakes que imitan la API leída en el código.
 - Fuera de este plugin: los nodos y el navegador remoto, Hermes-Relay y las cuentas por perfil.

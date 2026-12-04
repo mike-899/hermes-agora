@@ -6,7 +6,6 @@
   import { themeCss } from '$lib/theme'
   import ProjectSetup from '$lib/ui/ProjectSetup.svelte'
   import BotForm from '$lib/ui/BotForm.svelte'
-  import HomeSetup from '$lib/ui/HomeSetup.svelte'
   import { workspace } from '$lib/workspace.svelte'
   import Menus from '$lib/ui/Menus.svelte'
   import { bots } from '$lib/bots.svelte'
@@ -30,12 +29,16 @@
   let thread = $state<HTMLElement>()
   let setupOpen = $state(false)
   let botFormOpen = $state(false)
-  let homeSetup = $state(false)
-  // Primera apertura: sin la marca `--hermes-setup` en el tema global, se abre el setup del Home.
+  // Primera apertura: sin la marca `--hermes-setup` en el tema global, el Home arranca su setup como conversación (igual que un proyecto nuevo).
   async function checkHomeSetup() {
     try { if (localStorage.getItem('hermes-home-setup')) return } catch {}
     const g = (await hub.call('hub.theme.get', { project: '_global' }).catch(() => null)) as Record<string, string> | null
-    if (g && !g['--hermes-setup'] && !pending) homeSetup = true
+    if (!g || g['--hermes-setup'] || pending) return
+    // Sin proyecto con carpeta no hay dónde correr al agente de setup (prompt() está bloqueado en el shell): se crea el primero.
+    if (!projects.active?.path) return void (setupOpen = true)
+    await hub.call('hub.theme.set', { project: '_global', tokens: { '--hermes-setup': '1' }, merge: true })
+    try { localStorage.setItem('hermes-home-setup', '1') } catch {}
+    await startSetup(projects.active.id, 'Hola, es mi primera vez en Hermes. Este setup es de mi Home, no de un proyecto: entrevistame sobre quién soy, cómo querés que sea mi agente (personalidad, p. ej. un personaje) y la estética; saltá lo de carpeta y documentos. Empecemos.')
   }
   let menusOpen = $state(false)
   let openedBot = $state('')
@@ -220,21 +223,23 @@
     }
   }
 
-  async function projectCreated() {
-    setupOpen = false
-    const p = projects.active
-    if (!p) return
+  async function startSetup(id: string, hello: string) {
     try {
       // Agente de setup: Sonnet con reasoning bajo, independiente del modelo elegido para los chats.
-      const sid = await views.create(p.id, 'setup', { cwd: await projects.requirePath(), model: 'claude-sonnet-5-5', provider: 'anthropic', reasoning: 'low' })
+      const sid = await views.create(id, 'setup', { cwd: await projects.requirePath(), model: 'claude-sonnet-5-5', provider: 'anthropic', reasoning: 'low' })
       await projects.load()
       open(sid)
-      pending = { project: p.id, session_id: sid }
-      chat?.send('Hola, acabo de crear el proyecto. Empecemos.')
+      pending = { project: id, session_id: sid }
+      chat?.send(hello)
     } catch (e: any) {
       dialog.alert(`No se pudo iniciar el setup: ${e?.message ?? e}`)
       await newChat()
     }
+  }
+
+  async function projectCreated() {
+    setupOpen = false
+    if (projects.active) await startSetup(projects.active.id, 'Hola, acabo de crear el proyecto. Empecemos.')
   }
 
   function send(e?: Event) {
@@ -316,6 +321,17 @@
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) send(e)
   }
 
+  // Cambiar de host: abre la web de otro Hub (acepta también el enlace de emparejamiento con #token=).
+  let otherHub = $state('')
+  let hostErr = $state('')
+  function changeHost(e: Event) {
+    e.preventDefault()
+    try {
+      const u = new URL(/^https?:\/\//i.test(otherHub.trim()) ? otherHub.trim() : `http://${otherHub.trim()}`)
+      location.href = u.href
+    } catch { hostErr = 'Dirección inválida: usá host:puerto o http(s)://…' }
+  }
+
   function login(e: Event) {
     e.preventDefault()
     hub.login(tokenInput)
@@ -337,10 +353,15 @@
       <input type="password" bind:value={tokenInput} placeholder="token" autocomplete="off" aria-label="Token" />
       <button class="primary" disabled={!tokenInput.trim()}>Entrar</button>
     </form>
+    <form onsubmit={changeHost}>
+      <p class="muted">¿Otro servidor? Escribí su dirección o pegá el enlace de emparejamiento.</p>
+      <input bind:value={otherHub} placeholder="http://100.x.y.z:7001" autocomplete="off" aria-label="Dirección del Hub" />
+      {#if hostErr}<p class="err">{hostErr}</p>{/if}
+      <button class="ghost" disabled={!otherHub.trim()}>Cambiar de Hub</button>
+    </form>
   </main>
 {:else}
   <div class="app" class:right-open={rightOpen} class:locked={!!pending}>
-    {#if homeSetup}<HomeSetup ondone={() => (homeSetup = false)} />{/if}
     {#if menusOpen}<Menus onclose={() => (menusOpen = false)} />{/if}
     {#if botFormOpen}<BotForm onclose={() => (botFormOpen = false)} ondone={(n) => { botFormOpen = false; openBot(n) }} />{/if}
     {#if setupOpen}<ProjectSetup onclose={() => (setupOpen = false)} ondone={projectCreated} />{/if}
@@ -439,7 +460,7 @@
           <button class="primary" disabled={previewing < 0} onclick={accept}>Aceptar</button>
         </section>
       {/if}
-      {#if pending}<button class="ghost finish" onclick={finishSetup}>Terminar setup</button>{/if}
+      {#if pending}<span class="finish"><button class="ghost" onclick={() => hub.logout()} title="Cerrar sesión para entrar con otro token o en otro host">Cerrar sesión</button><button class="ghost" onclick={finishSetup}>Terminar setup</button></span>{/if}
 
       <div class="thread" bind:this={thread} use:widgetHost={{ project: projects.activeId, onPrompt: (t) => chat?.send(t) }}>
         <div class="col">
@@ -529,25 +550,43 @@
     {#if rightOpen}<button class="backdrop sheet-bd" aria-label="Cerrar contexto" onclick={() => (rightOpen = false)}></button>{/if}
     <aside class="right" aria-hidden={!rightOpen}>
       <span class="grab" aria-hidden="true"></span>
+      <p class="label">Proyecto</p>
       <h3>{projects.active?.label ?? 'Proyecto'}</h3>
       {#if projects.active?.path}<p class="muted mono">{projects.active.path}</p>{/if}
       <dl>
         <div><dt>Chats</dt><dd>{projects.active?.sessionCount ?? 0}</dd></div>
         {#if projects.active?.totalCostUsd}<div><dt>Costo</dt><dd>${projects.active.totalCostUsd.toFixed(2)}</dd></div>{/if}
       </dl>
+      <button onclick={() => (wbOpen = true)}>Pizarra</button>
+      <CommonsAsks />
       {#if workspace.shot}
-        <p class="label">Workspace del agente</p>
         <img class="ws-shot" src={workspace.shot.src} alt="Captura del workspace" />
         <p class="muted">{workspace.shot.tool} · {new Date(workspace.shot.at).toLocaleTimeString()}</p>
       {/if}
-      <button onclick={() => (wbOpen = true)}>Pizarra</button>
-      <CommonsAsks />
-      <p class="label">Tema</p>
-      {#if Object.keys(projects.theme).length}
+
+      <p class="label">Contexto</p>
+      {#if chat}
+        {@const u = chat.usage}
+        {@const n = (o: any) => Object.values(o ?? {}).reduce((t: number, l: any) => t + (l?.length ?? 0), 0)}
+        {#if u.context_percent != null}
+          <p class="ctx"><b>{u.context_percent}% usado</b>{#if u.context_used && u.context_max} <span class="muted">{nf.format(u.context_used)} / {nf.format(u.context_max)}</span>{/if}</p>
+          <progress max="100" value={u.context_percent}></progress>
+        {/if}
         <dl>
-          {#each Object.entries(projects.theme) as [k, v]}<div><dt><code>{k}</code></dt><dd class="mono">{v}</dd></div>{/each}
+          {#if chat.info.system_prompt}<div><dt>Prompt del sistema</dt><dd>{nf.format(Math.round(chat.info.system_prompt.length / 4))} tok</dd></div>{/if}
+          <div><dt>Herramientas</dt><dd>{n(chat.info.tools)}</dd></div>
+          <div><dt>Skills</dt><dd>{n(chat.info.skills)}</dd></div>
+          <div><dt>Mensajes</dt><dd>{chat.items.length}</dd></div>
+          {#if u.total}<div><dt>Tokens totales</dt><dd>{nf.format(u.total)}</dd></div>{/if}
+          {#if u.cache_read}<div><dt>Caché leída</dt><dd>{nf.format(u.cache_read)}</dd></div>{/if}
+          {#if u.compressions}<div><dt>Compactaciones</dt><dd>{u.compressions}</dd></div>{/if}
         </dl>
-      {:else}<p class="muted">Tema por defecto.</p>{/if}
+      {:else}<p class="muted">Sin chat abierto.</p>{/if}
+
+      <p class="label">Conectores</p>
+      {#each chat?.info.mcp_servers ?? [] as m}
+        <dl><div><dt>{m.name}</dt><dd class:err={m.error || (m.status && m.status !== 'connected' && m.status !== 'ok')}>{m.error ? 'error' : m.status ?? '—'}{m.tool_count != null ? ` · ${m.tool_count}` : ''}</dd></div></dl>
+      {:else}<p class="muted">Ninguno conectado.</p>{/each}
     </aside>
   </div>
 {/if}

@@ -1,6 +1,6 @@
 // Hub de Hermes Desktop (docs/hermes-desktop/PLAN.md §4.1).
 // Uso:  hub serve | hub pair <dispositivo> | hub revoke <dispositivo> | hub devices
-// Entorno: HUB_ADDR (127.0.0.1:7001; en vps-1 la IP de Tailscale), HUB_STATE (~/.local/state/hermes-hub),
+// Entorno: HUB_ADDR (127.0.0.1:7001; en el servidor la IP de Tailscale), HUB_STATE (~/.local/state/hermes-hub),
 //          HUB_WEB (../web/build), HERMES_BIN (hermes).
 mod bots;
 mod commons;

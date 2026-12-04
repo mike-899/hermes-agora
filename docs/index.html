@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermes Agora</title>
+<meta name="description" content="El escritorio propio de Hermes: chat, proyectos, widgets, pizarra y memoria por proyecto, en el navegador, el escritorio y el celular.">
+<meta property="og:title" content="Hermes Agora">
+<meta property="og:description" content="Chat, proyectos, widgets, pizarra y memoria por proyecto. Tu servidor, tus clientes.">
+<meta property="og:image" content="img/tema-cocina-de-barrio.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c2571a'/%3E%3Cpath d='M9 22V10h3v5h8v-5h3v12h-3v-5h-8v5z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #faf7f2; --surface: #fff; --fg: #1d1a16; --muted: #6a6258; --line: #e4dccf;
+    --accent: #c2571a; --accent-fg: #fff; --code: #f1ebe0; --shadow: 0 10px 40px #4a2f1422;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141210; --surface: #1c1916; --fg: #f1ebe2; --muted: #a39a8d; --line: #34302a; --accent: #f08a43; --accent-fg: #1a0e04; --code: #221e1a; --shadow: 0 10px 40px #000a; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { width: min(1080px, 100% - 32px); margin-inline: auto; }
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  .brand { font-weight: 700; letter-spacing: -.01em; text-decoration: none; color: inherit; display: flex; gap: 10px; align-items: center; }
+  .brand i { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; color: var(--accent-fg); font-style: normal; font-size: 14px; font-weight: 800; }
+  nav a { margin-left: 18px; color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--fg); }
+  .hero { padding: 56px 0 24px; text-align: center; }
+  .pill { display: inline-block; padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; color: var(--muted); background: var(--surface); }
+  h1 { font-size: clamp(34px, 6vw, 60px); line-height: 1.05; letter-spacing: -.03em; margin: 18px auto 16px; max-width: 18ch; }
+  .lead { color: var(--muted); font-size: clamp(17px, 2.2vw, 21px); max-width: 60ch; margin: 0 auto 28px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { padding: 12px 22px; border-radius: 12px; border: 1px solid var(--line); text-decoration: none; font-weight: 600; color: var(--fg); background: var(--surface); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .shot { border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow); width: 100%; height: auto; display: block; background: var(--surface); }
+  .hero .shot { margin-top: 44px; }
+  section { padding: 72px 0 8px; }
+  h2 { font-size: clamp(26px, 4vw, 38px); letter-spacing: -.02em; line-height: 1.15; margin: 0 0 12px; }
+  .sub { color: var(--muted); max-width: 62ch; margin: 0 0 28px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  figure { margin: 0; }
+  figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto; font: 14px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin: 0 0 16px; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .92em; background: var(--code); padding: 1px 6px; border-radius: 6px; }
+  pre code { background: none; padding: 0; }
+  .arch { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: stretch; text-align: center; }
+  .arch div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 8px; font-size: 14px; }
+  .arch b { display: block; font-size: 15px; }
+  .arch .hub { border-color: var(--accent); }
+  .clients { display: grid; gap: 6px; }
+  .clients span { border: 1px solid var(--line); border-radius: 8px; padding: 4px; font-size: 13px; background: var(--bg); }
+  .note { font-size: 14px; color: var(--muted); }
+  footer { margin-top: 80px; padding: 28px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
+  @media (max-width: 760px) {
+    .grid2, .grid3 { grid-template-columns: 1fr; }
+    .arch { grid-template-columns: 1fr 1fr; }
+    nav a:not(.keep) { display: none; }
+    section { padding-top: 52px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><i>H</i> Hermes Agora</a>
+    <nav><a href="#setup">Setup</a><a href="#temas">Temas</a><a href="#funciones">Funciones</a><a href="#empezar">Empezar</a><a class="keep" href="https://github.com/mike-899/hermes-agora">GitHub</a></nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <span class="pill">v0.1.1 · desarrollo temprano</span>
+      <h1>Tu escritorio para Hermes, en cualquier pantalla</h1>
+      <p class="lead">Chat, proyectos, widgets, pizarra y memoria por proyecto. Todo corre en tu servidor; el navegador, el escritorio y el celular son clientes delgados que se actualizan solos.</p>
+      <div class="cta">
+        <a class="btn primary" href="#empezar">Empezar</a>
+        <a class="btn" href="https://github.com/mike-899/hermes-agora">Ver en GitHub</a>
+      </div>
+      <img class="shot" src="img/tema-cocina-de-barrio.webp" alt="Hermes Agora con el tema «Cocina de barrio»: chat, lista de proyectos y panel de contexto" width="2880" height="1800">
+    </div>
+
+    <section id="que-es">
+      <h2>Server first</h2>
+      <p class="sub">Un <b>Hub</b> en Rust habla con el gateway de Hermes y sirve la web. Cada dispositivo se empareja con un token propio y revocable. La misma interfaz abre en todos lados.</p>
+      <div class="arch" aria-label="Arquitectura">
+        <div><b>Clientes</b><div class="clients"><span>Navegador</span><span>Escritorio (Tauri)</span><span>Android (Tauri)</span></div></div>
+        <div class="hub"><b>Hub</b>Rust · axum<br>tokens, MCP, widgets, pizarra</div>
+        <div><b>Gateway</b>de Hermes<br>sesiones y modelos</div>
+        <div><b>Agentes</b>Hermes + memoria<br>por proyecto</div>
+      </div>
+    </section>
+
+    <section id="setup">
+      <h2>Un setup que es una conversación</h2>
+      <p class="sub">Crear un proyecto pide solo un nombre y una carpeta. Después un agente de setup te entrevista: qué querés lograr, para quién es, cómo organizar la carpeta y qué extras valen la pena. La primera vez que abrís el Home pasa lo mismo, pero sobre vos y tu agente. Mientras dura, la interfaz solo deja seguir esa charla.</p>
+      <div class="grid2">
+        <figure><img class="shot" src="img/setup-1-proyecto.webp" alt="Nuevo proyecto: nombre y carpeta" loading="lazy"><figcaption>1 · Nombre y carpeta, nada más.</figcaption></figure>
+        <figure><img class="shot" src="img/setup-2-conversacion.webp" alt="El agente de setup abre la entrevista" loading="lazy"><figcaption>2 · El agente pregunta de a una cosa por vez.</figcaption></figure>
+      </div>
+      <h3 style="margin:36px 0 8px">La estética se elige mirando</h3>
+      <p class="sub">El agente propone tres direcciones pensadas para tu proyecto. Tocás una y la página entera se transforma para previsualizarla; «Aceptar» la guarda como tema.</p>
+      <img class="shot" src="img/setup-3-variantes.webp" alt="Tres variantes de estética previsualizadas en vivo" loading="lazy">
+    </section>
+
+    <section id="temas">
+      <h2>El mismo producto, distinto carácter</h2>
+      <p class="sub">Cada proyecto tiene su tema: paleta, forma (cuadrada, suave, redonda o chaflanada), borde, tipografía y sombra. Son los mismos componentes con otros tokens, y el agente puede cambiarlos por MCP.</p>
+      <div class="grid2">
+        <figure><img class="shot" src="img/tema-fogon-nocturno.webp" alt="Tema Fogón nocturno" loading="lazy"><figcaption><b>Fogón nocturno</b> · ámbar y bordes chanflados</figcaption></figure>
+        <figure><img class="shot" src="img/tema-verde-mercado.webp" alt="Tema Verde mercado" loading="lazy"><figcaption><b>Verde mercado</b> · redondeado y fresco</figcaption></figure>
+        <figure><img class="shot" src="img/tema-terminal.webp" alt="Tema Terminal" loading="lazy"><figcaption><b>Terminal</b> · monoespaciada, fósforo verde</figcaption></figure>
+        <figure><img class="shot" src="img/tema-tinta-y-papel.webp" alt="Tema Tinta y papel" loading="lazy"><figcaption><b>Tinta y papel</b> · editorial, serif</figcaption></figure>
+        <figure><img class="shot" src="img/tema-neon-rosa.webp" alt="Tema Neón rosa" loading="lazy"><figcaption><b>Neón rosa</b> · oscura y juguetona</figcaption></figure>
+        <figure><img class="shot" src="img/pizarra.webp" alt="Pizarra SVG" loading="lazy"><figcaption><b>Pizarra</b> · SVG por proyecto; vos y el agente dibujan</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="funciones">
+      <h2>Lo que trae</h2>
+      <p class="sub"><b>Depende del plugin <code>project_memory</code>:</b> los proyectos y su memoria aislada requieren ese plugin instalado en Hermes; la app de escritorio y Android es solo un cliente del Hub. A la derecha siempre ves el <b>proyecto</b>, el <b>contexto</b> del chat (uso, prompt, herramientas, skills, caché) y los <b>conectores</b> MCP con su estado.</p>
+      <div class="grid2" style="margin-bottom:24px">
+        <figure><img class="shot" src="img/widgets-fogon-nocturno.webp" alt="Widgets con el tema Fogón nocturno" loading="lazy"><figcaption><b>Widgets</b> que crea el agente, con el tema «Fogón nocturno»</figcaption></figure>
+        <figure><img class="shot" src="img/widgets-terminal.webp" alt="Los mismos widgets con el tema Terminal" loading="lazy"><figcaption>Los mismos widgets, tema «Terminal»: heredan los tokens</figcaption></figure>
+      </div>
+      <div class="grid3">
+        <div class="card"><h3>Chat en streaming</h3><p>Razonamiento, herramientas, aprobaciones, clarify/secret y reanudación tras cortes de conexión.</p></div>
+        <div class="card"><h3>Proyectos con tema</h3><p>Carpeta, adjuntos, descargas y estética propia guardada en <code>.hermes-ui/</code>.</p></div>
+        <div class="card"><h3>Widgets</h3><p>El agente los crea por MCP: gráficos 2D/3D, diagramas, secretos temporales. Iframe sandbox con permisos aprobados.</p></div>
+        <div class="card"><h3>Pizarra</h3><p>Lienzo SVG por proyecto, editable por vos y por el agente, con deshacer y exportación.</p></div>
+        <div class="card"><h3>Bots y chats compartidos</h3><p>Perfiles con memoria y alcance propios, y chats entre personas con consentimiento del dueño.</p></div>
+        <div class="card"><h3>Memoria por proyecto</h3><p>Plugin de Hermes sobre Hindsight con bancos aislados por persona y por proyecto.</p></div>
+        <div class="card"><h3>Vistas personalizadas</h3><p>Tipos de chat con su propia pantalla (dashboard, tablas, pestañas) que el agente define.</p></div>
+        <div class="card"><h3>Cambiar de Hub</h3><p>Desde la pantalla de acceso, con una dirección o el enlace de emparejamiento.</p></div>
+        <div class="card"><h3>Actualización automática</h3><p>AppImage firmado en escritorio y APK verificado por sha256 en Android. Una sola versión para todo.</p></div>
+      </div>
+    </section>
+
+    <section id="empezar">
+      <h2>Empezar</h2>
+      <p class="sub">Necesitás Rust estable, Node 20+ y un gateway de Hermes en la misma máquina.</p>
+<pre><code>git clone https://github.com/mike-899/hermes-agora.git &amp;&amp; cd hermes-agora
+cargo build --release --manifest-path hub/Cargo.toml
+(cd web &amp;&amp; npm ci &amp;&amp; npm run build)
+
+HUB_ADDR=127.0.0.1:7001 HUB_WEB=$PWD/web/build hub/target/release/hub serve
+HUB_ADDR=127.0.0.1:7001 hub/target/release/hub pair mi-pc   # token + QR</code></pre>
+      <p class="note">El servidor MCP <code>hermes-ui</code> de Hermes debe apuntar al mismo Hub que crea los chats; si no, el agente de setup no puede publicar variantes de estética. Despliegue con systemd en <a href="https://github.com/mike-899/hermes-agora/blob/main/deploy/README.md">deploy/README.md</a>; apps nativas en <a href="https://github.com/mike-899/hermes-agora/blob/main/shell/README.md">shell/README.md</a>.</p>
+      <p class="note">Estado honesto: varias piezas siguen sin probarse en dispositivos reales. Lo verificado y lo pendiente está en <a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/ESTADO.md">ESTADO.md</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span>Hermes Agora v0.1.1</span>
+    <span><a href="https://github.com/mike-899/hermes-agora">Código</a> · <a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/PLAN.md">Plan</a> · <a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/ESTADO.md">Estado</a> · <a href="https://github.com/mike-899/hermes-agora/blob/main/CONTRIBUTING.md">Contribuir</a> · <a href="https://github.com/NousResearch/hermes-agent">Hermes</a></span>
+  </footer>
+</div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Resultados del spike (2026-12-04)
 
-Código descartable en `spike/` (no es la base del programa). Probado **solo en local**: Hub en `127.0.0.1:7001` contra el gateway de esta máquina, cliente en el navegador integrado. **No se tocó `vps-1`.**
+Código descartable que vivió en `spike/` (eliminado; queda en el historial de git) (no es la base del programa). Probado **solo en local**: Hub en `127.0.0.1:7001` contra el gateway de esta máquina, cliente en el navegador integrado. **No se tocó `el servidor`.**
 
 ## Qué se probó y qué salió
 
@@ -27,7 +27,7 @@ Código descartable en `spike/` (no es la base del programa). Probado **solo en 
 
 ## Qué NO se probó
 
-- Celular real, Tailscale, o `vps-1`.
+- Celular real, Tailscale, o `el servidor`.
 - Varios clientes a la vez (fan-out), latidos/ping del gateway con conexión inactiva, documentos largos de markdown (el spike re-renderiza todo el mensaje en cada paso: cuadrático).
 - Replay por secuencia, aprobaciones, herramientas, archivos.
 - Seguridad: el spike reenvía **todos** los métodos sin filtrar. No exponerlo fuera de loopback.

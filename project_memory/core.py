@@ -104,7 +104,7 @@ def looks_secret(text: str) -> bool:
 
 def guidance(project: str) -> str:
     """Aviso corto por turno: sin esto el agente guarda "memoria del proyecto" con hindsight_retain o
-    memory, que son privados del perfil (pasó: "as=d" terminó en person-gael)."""
+    memory, que son privados del perfil (pasó: "as=d" terminó en person-alice)."""
     return (f'<project-memory-info project="{project}">Esta sesión trabaja en el proyecto compartido '
             f'"{project}". Si el usuario pide guardar algo en la memoria del proyecto, usá '
             "project_memory_propose: es la única forma de que lo vea el resto del equipo, y queda pendiente "

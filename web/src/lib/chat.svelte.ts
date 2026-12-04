@@ -28,6 +28,7 @@ export class Chat {
   approval = $state<Approval | null>(null)
   requests = $state<ServerRequest[]>([])
   usage = $state<Record<string, any>>({})
+  info = $state<Record<string, any>>({}) // tools, skills, mcp_servers… de la sesión (barra de contexto)
   mode = $state('')
   error = $state('')
   loading = $state(true)
@@ -116,6 +117,7 @@ export class Chat {
   private setInfo(i: any) {
     if (!i) return
     if (i.usage) this.usage = i.usage
+    for (const k of ['tools', 'skills', 'mcp_servers', 'system_prompt', 'cwd']) if (k in i) this.info[k] = i[k]
     if ('approval_mode' in i) this.mode = i.yolo ? 'yolo' : String(i.approval_mode || '')
   }
 

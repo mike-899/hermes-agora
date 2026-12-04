@@ -34,36 +34,36 @@ def as_profile(env, name):
 def test_panel_flow(env, api):
     base = "/api/plugins/project-memory"
 
-    as_profile(env, "amigo")
+    as_profile(env, "bob")
     st = api.get(f"{base}/state", params={"session_id": "a1", "cwd": ""}).json()
-    assert st["profile"] == "amigo" and st["project"] is None and not st["is_admin"]
+    assert st["profile"] == "bob" and st["project"] is None and not st["is_admin"]
     assert api.post(f"{base}/use", json={"session_id": "a1", "project": "secundaria"}).status_code == 400
     assert api.post(f"{base}/use", json={"session_id": "a1", "project": "inari"}).status_code == 200
     st = api.get(f"{base}/state", params={"session_id": "a1"}).json()
     assert st["project"] == "inari" and st["source"] == "session"
 
     # La vinculación hecha desde Desktop es la que ve el hook del turno (mismo perfil, misma sesión).
-    env.amigo.tools["project_memory_propose"](
+    env.bob.tools["project_memory_propose"](
         {"content": "Inari usa Postgres 17 como base de datos principal.", "kind": "decision"}, session_id="a1")
     assert ("project-memory", "queue.changed", {"id": 1, "project": "inari", "status": "pending"}) in env.hermes.events
     st = api.get(f"{base}/state", params={"session_id": "a1"}).json()
-    assert [r["id"] for r in st["pending"]] == [1]  # el amigo ve la cola de sus proyectos
+    assert [r["id"] for r in st["pending"]] == [1]  # Bob ve la cola de sus proyectos
     assert api.post(f"{base}/review", json={"id": 1, "decision": "verify"}).status_code == 403
 
-    as_profile(env, "gael")
+    as_profile(env, "alice")
     st = api.get(f"{base}/state", params={"session_id": "g1"}).json()
     assert st["is_admin"] and len(st["pending"]) == 1
     r = api.post(f"{base}/review", json={"id": 1, "decision": "verify"})
     assert r.status_code == 200 and "verificada" in r.json()["message"]
     assert api.post(f"{base}/review", json={"id": 1, "decision": "verify"}).status_code == 409
 
-    as_profile(env, "amigo")
+    as_profile(env, "bob")
     found = api.post(f"{base}/recall", json={"session_id": "a1", "query": "base de datos"}).json()
-    assert found["results"][0]["verified_by"] == "gael"
-    assert "Postgres 17" in turn(env.amigo, "a1")["context"]
+    assert found["results"][0]["verified_by"] == "alice"
+    assert "Postgres 17" in turn(env.bob, "a1")["context"]
 
 
 def test_recall_without_project_is_400(env, api):
-    as_profile(env, "gael")
+    as_profile(env, "alice")
     r = api.post("/api/plugins/project-memory/recall", json={"session_id": "zz", "query": "x"})
     assert r.status_code == 400

@@ -92,14 +92,14 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(pm, "_hindsight", lambda cfg, op: __import__("asyncio").run(op(hs)))
     hermes = FakeHermes(tmp_path, monkeypatch)
     q = str(tmp_path / "queue.db")
-    settings = {"gael": {"projects": ["inari", "secundaria"], "admin_profiles": ["gael"], "queue_path": q},
-                "amigo": {"projects": ["inari"], "admin_profiles": ["gael"], "queue_path": q}}
+    settings = {"alice": {"projects": ["inari", "secundaria"], "admin_profiles": ["alice"], "queue_path": q},
+                "bob": {"projects": ["inari"], "admin_profiles": ["alice"], "queue_path": q}}
     ctxs = {}
-    for name in ("gael", "amigo"):
+    for name in ("alice", "bob"):
         hermes.use_profile(name, settings[name])
         ctxs[name] = FakeCtx(name, settings[name])
         pm.register(ctxs[name])
-    return SimpleNamespace(hs=hs, gael=ctxs["gael"], amigo=ctxs["amigo"], tmp=tmp_path, hermes=hermes,
+    return SimpleNamespace(hs=hs, alice=ctxs["alice"], bob=ctxs["bob"], tmp=tmp_path, hermes=hermes,
                            settings=settings)
 
 
@@ -116,64 +116,64 @@ def turn(ctx, session="s1", msg="¿qué base de datos usa Inari?"):
 
 
 def test_no_project_means_no_injection(env):
-    assert turn(env.gael) is None
+    assert turn(env.alice) is None
     assert env.hs.calls == []
 
 
 def test_profile_cannot_use_project_it_is_not_allowed(env):
-    out = env.amigo.commands["project"]("use secundaria", source=None, session_id="a1")
+    out = env.bob.commands["project"]("use secundaria", source=None, session_id="a1")
     assert "Permitidos" in out
-    assert turn(env.amigo, "a1") is None
+    assert turn(env.bob, "a1") is None
 
 
 def test_proposal_is_invisible_until_verified(env):
-    env.amigo.commands["project"]("use inari", source=None, session_id="a1")
-    res = json.loads(env.amigo.tools["project_memory_propose"](
+    env.bob.commands["project"]("use inari", source=None, session_id="a1")
+    res = json.loads(env.bob.tools["project_memory_propose"](
         {"content": "Inari usa Postgres 17 como base de datos principal.", "kind": "decision"}, session_id="a1"))
     assert res["ok"]
-    assert turn(env.amigo, "a1") is None  # pendiente: no está en el banco
+    assert turn(env.bob, "a1") is None  # pendiente: no está en el banco
 
-    # el amigo no es admin; y desde un chat de mensajería nadie revisa
-    assert "no puede revisar" in env.amigo.commands["project"](f"verify {res['id']}", source=None, session_id="a1")
-    assert "solo funciona" in env.gael.commands["project"](f"verify {res['id']}", source=object(), session_id="g1",
+    # Bob no es admin; y desde un chat de mensajería nadie revisa
+    assert "no puede revisar" in env.bob.commands["project"](f"verify {res['id']}", source=None, session_id="a1")
+    assert "solo funciona" in env.alice.commands["project"](f"verify {res['id']}", source=object(), session_id="g1",
                                                            platform="telegram")
-    assert "No hay" not in env.gael.commands["project"]("pending", source=object(), platform="local")  # oneshot/desktop
+    assert "No hay" not in env.alice.commands["project"]("pending", source=object(), platform="local")  # oneshot/desktop
 
-    assert "verificada" in env.gael.commands["project"](f"verify {res['id']}", source=None, session_id="g1")
-    ctx_text = turn(env.amigo, "a1")["context"]
-    assert "Postgres 17" in ctx_text and "autor: amigo" in ctx_text and "verificado por: gael" in ctx_text
+    assert "verificada" in env.alice.commands["project"](f"verify {res['id']}", source=None, session_id="g1")
+    ctx_text = turn(env.bob, "a1")["context"]
+    assert "Postgres 17" in ctx_text and "autor: bob" in ctx_text and "verificado por: alice" in ctx_text
     assert env.hs.calls[-1] == ("project-inari", ["status:verified"], "all_strict")
-    assert "ya fue revisada" in env.gael.commands["project"](f"verify {res['id']}", source=None, session_id="g1")
+    assert "ya fue revisada" in env.alice.commands["project"](f"verify {res['id']}", source=None, session_id="g1")
 
 
 def test_projects_do_not_leak(env):
-    pid = core.Queue(env.gael.settings["queue_path"]).propose("inari", "Secreto de diseño de Inari X.", "fact", "gael")
-    env.gael.commands["project"](f"verify {pid}", source=None, session_id="g1")
-    env.gael.commands["project"]("use secundaria", source=None, session_id="g2")
-    assert turn(env.gael, "g2") is None
+    pid = core.Queue(env.alice.settings["queue_path"]).propose("inari", "Secreto de diseño de Inari X.", "fact", "alice")
+    env.alice.commands["project"](f"verify {pid}", source=None, session_id="g1")
+    env.alice.commands["project"]("use secundaria", source=None, session_id="g2")
+    assert turn(env.alice, "g2") is None
 
 
 def test_secrets_are_refused(env):
-    env.gael.commands["project"]("use inari", source=None, session_id="g1")
-    res = json.loads(env.gael.tools["project_memory_propose"](
+    env.alice.commands["project"]("use inari", source=None, session_id="g1")
+    res = json.loads(env.alice.tools["project_memory_propose"](
         {"content": "La clave de OpenAI es sk-abcdefghijklmnopqrstuv", "kind": "fact"}, session_id="g1"))
     assert "credencial" in res["error"]
 
 
 def test_failed_publish_keeps_proposal_pending(env, monkeypatch):
-    pid = core.Queue(env.gael.settings["queue_path"]).propose("inari", "Un hecho que no se publica.", "fact", "gael")
+    pid = core.Queue(env.alice.settings["queue_path"]).propose("inari", "Un hecho que no se publica.", "fact", "alice")
 
     def boom(cfg, op):
         raise ConnectionError("down")
     monkeypatch.setattr(pm, "_hindsight", boom)
-    assert "sigue pendiente" in env.gael.commands["project"](f"verify {pid}", source=None, session_id="g1")
-    assert [r["id"] for r in core.Queue(env.gael.settings["queue_path"]).pending()] == [pid]
+    assert "sigue pendiente" in env.alice.commands["project"](f"verify {pid}", source=None, session_id="g1")
+    assert [r["id"] for r in core.Queue(env.alice.settings["queue_path"]).pending()] == [pid]
 
 
 def test_hindsight_down_never_breaks_the_turn(env, monkeypatch):
-    env.gael.commands["project"]("use inari", source=None, session_id="g1")
+    env.alice.commands["project"]("use inari", source=None, session_id="g1")
     monkeypatch.setattr(pm, "_hindsight", lambda cfg, op: (_ for _ in ()).throw(TimeoutError()))
-    assert turn(env.gael, "g1") is None
+    assert turn(env.alice, "g1") is None
 
 
 def test_marker_file_resolves_project(tmp_path, monkeypatch):
@@ -233,34 +233,34 @@ def test_as_d_scenario_goes_to_the_shared_project(env):
     """El caso reportado: proyecto nativo 'asd' en los dos perfiles; 'as=d' tiene que llegar al otro perfil."""
     folder = env.tmp / "Projects" / "asd"
     folder.mkdir(parents=True)
-    for name, ctx in (("gael", env.gael), ("amigo", env.amigo)):
+    for name, ctx in (("alice", env.alice), ("bob", env.bob)):
         make_native_project(env.hermes.root / "profiles" / name, "asd", folder)
         ctx.cwd = str(folder)
-    env.gael.settings["projects"].append("asd")
+    env.alice.settings["projects"].append("asd")
 
-    # amigo todavía no tiene 'asd' habilitado: se le avisa en vez de callar
-    note = raw_turn(env.amigo, "a1")["context"]
+    # bob todavía no tiene 'asd' habilitado: se le avisa en vez de callar
+    note = raw_turn(env.bob, "a1")["context"]
     assert 'proyecto "asd"' in note and "no tiene habilitada" in note
-    err = json.loads(env.amigo.tools["project_memory_propose"]({"content": "as=d", "kind": "fact"}, session_id="a1"))
+    err = json.loads(env.bob.tools["project_memory_propose"]({"content": "as=d", "kind": "fact"}, session_id="a1"))
     assert "no está habilitado" in err["error"]
-    env.amigo.settings["projects"].append("asd")
+    env.bob.settings["projects"].append("asd")
 
-    # gael: el aviso por turno le indica la herramienta correcta; "as=d" (corto) se acepta
-    assert "project_memory_propose" in raw_turn(env.gael, "g1")["context"]
-    res = json.loads(env.gael.tools["project_memory_propose"]({"content": "as=d", "kind": "fact"}, session_id="g1"))
+    # alice: el aviso por turno le indica la herramienta correcta; "as=d" (corto) se acepta
+    assert "project_memory_propose" in raw_turn(env.alice, "g1")["context"]
+    res = json.loads(env.alice.tools["project_memory_propose"]({"content": "as=d", "kind": "fact"}, session_id="g1"))
     assert res["ok"] and "verifique" in res["note"]
-    assert turn(env.amigo, "a1", "¿cuánto vale as?") is None  # pendiente
-    env.gael.commands["project"](f"verify {res['id']}", source=None, session_id="g1")
+    assert turn(env.bob, "a1", "¿cuánto vale as?") is None  # pendiente
+    env.alice.commands["project"](f"verify {res['id']}", source=None, session_id="g1")
     assert env.hs.bank_config["project-asd"] == {"retain_extraction_mode": "verbatim", "enable_observations": False}
-    assert "as=d" in turn(env.amigo, "a1", "¿cuánto vale as?")["context"]
+    assert "as=d" in turn(env.bob, "a1", "¿cuánto vale as?")["context"]
 
     # otro proyecto nativo del mismo perfil: no ve nada de 'asd'
     other = env.tmp / "Projects" / "dsa"
     other.mkdir()
-    make_native_project(env.hermes.root / "profiles" / "gael", "dsa", other)
-    env.gael.settings["projects"].append("dsa")
-    env.gael.cwd = str(other)
-    assert turn(env.gael, "g2", "¿cuánto vale as?") is None
+    make_native_project(env.hermes.root / "profiles" / "alice", "dsa", other)
+    env.alice.settings["projects"].append("dsa")
+    env.alice.cwd = str(other)
+    assert turn(env.alice, "g2", "¿cuánto vale as?") is None
 
 
 def private_turn(env, ctx, name, cwd, session="s1", text="Mi código personal es XYZ"):
@@ -285,30 +285,30 @@ def test_private_turns_are_kept_only_outside_projects(env):
     outside = env.tmp / "elsewhere"
     folder.mkdir(parents=True)
     outside.mkdir()
-    make_native_project(env.hermes.root / "profiles" / "gael", "asd", folder)
-    env.hermes.use_profile("gael", env.settings["gael"])
+    make_native_project(env.hermes.root / "profiles" / "alice", "asd", folder)
+    env.hermes.use_profile("alice", env.settings["alice"])
 
-    saved = private_turn(env, env.gael, "gael", outside, "s1")
+    saved = private_turn(env, env.alice, "alice", outside, "s1")
     assert saved == ["User: Mi código personal es XYZ\nAssistant: Anotado."]  # sin proyecto: se guarda
 
-    saved = private_turn(env, env.gael, "gael", folder, "s2", "El código del proyecto es ABC")
+    saved = private_turn(env, env.alice, "alice", folder, "s2", "El código del proyecto es ABC")
     assert len(saved) == 1  # proyecto nativo activo: no se guarda
 
-    env.gael.commands["project"]("use inari", source=None, session_id="s4")  # vinculada a mano
-    assert len(private_turn(env, env.gael, "gael", outside, "s4", "dato vinculado")) == 1
+    env.alice.commands["project"]("use inari", source=None, session_id="s4")  # vinculada a mano
+    assert len(private_turn(env, env.alice, "alice", outside, "s4", "dato vinculado")) == 1
 
-    env.gael.settings["projects"].remove("inari")  # el proyecto detectado no está habilitado: igual no se guarda
-    make_native_project(env.hermes.root / "profiles" / "gael", "otro", env.tmp / "Projects" / "otro")
+    env.alice.settings["projects"].remove("inari")  # el proyecto detectado no está habilitado: igual no se guarda
+    make_native_project(env.hermes.root / "profiles" / "alice", "otro", env.tmp / "Projects" / "otro")
     (env.tmp / "Projects" / "otro").mkdir()
-    assert len(private_turn(env, env.gael, "gael", env.tmp / "Projects" / "otro", "s3", "algo del proyecto otro")) == 1
+    assert len(private_turn(env, env.alice, "alice", env.tmp / "Projects" / "otro", "s3", "algo del proyecto otro")) == 1
 
-    env.gael.settings["private_retain"] = False
-    assert len(private_turn(env, env.gael, "gael", outside, "s5", "interruptor apagado")) == 1
+    env.alice.settings["private_retain"] = False
+    assert len(private_turn(env, env.alice, "alice", outside, "s5", "interruptor apagado")) == 1
 
 
 def test_wildcard_allows_any_project(env):
-    env.amigo.settings["projects"] = ["*"]
-    assert "vinculada" in env.amigo.commands["project"]("use secundaria", source=None, session_id="a1")
+    env.bob.settings["projects"] = ["*"]
+    assert "vinculada" in env.bob.commands["project"]("use secundaria", source=None, session_id="a1")
 
 
 def test_memory_text_cannot_close_the_block():

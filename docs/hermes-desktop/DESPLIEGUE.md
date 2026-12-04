@@ -1,14 +1,13 @@
-# Despliegue en vps-1 (dominio público)
+# Despliegue en el servidor (dominio público)
 
 Estado: **plan, nada desplegado**. Revisado en solo lectura el 2026-12-04. Complementa `deploy/README.md` (receta del Hub por usuario).
 
-## Estado actual de vps-1
+## Estado actual de el servidor
 - Debian 13, 4 CPU, 7,8 GB RAM, 88 GB libres. Todo corre como root.
 - Gateway de Hermes v0.23.5: unidad de usuario `hermes-gateway.service` (`Restart=always`, linger activo), escucha en `127.0.0.1:37351`.
-- Tailscale (`100.104.158.45`) y `cloudflared` con túnel **por token** (`/etc/cloudflared/token`). Su ingress está en el panel de Cloudflare Zero Trust, no en un `config.yml`; no se vio qué sirve hoy.
+- Tailscale (`100.x.y.z`) y `cloudflared` con túnel **por token** (un archivo local). Su ingress está en el panel de Cloudflare Zero Trust, no en un `config.yml`; no se vio qué sirve hoy.
 - `claude` 2.1.332 ya logueado (claude.ai).
-- **No hay**: Hub, Hindsight, `uv`, `cargo`, proxy, perfiles `gael`/`amigo` (`~/.hermes/profiles`), backups.
-- Firewall iptables con todo en ACCEPT (solo reglas de Tailscale); públicamente solo escucha SSH. SSH: `PermitRootLogin yes`; `PasswordAuthentication no` en `sshd_config` pero `yes` en `sshd_config.d/50-cloud-init.conf` → verificar cuál gana y desactivar.
+- **No hay**: Hub, Hindsight, `uv`, `cargo`, proxy, perfiles `alice`/`bob` (`~/.hermes/profiles`), backups.
 
 ## Decisión: exposición por dominio público
 Hub en `127.0.0.1:7001` → túnel cloudflared → `https://<hostname>`. Cloudflare termina TLS y pasa WebSocket. No se abre ningún puerto. El token de dispositivo es la única barrera, por eso los puntos de seguridad de abajo son previos a abrirlo.
@@ -24,7 +23,7 @@ Pendiente del usuario: hostname, y añadir en el panel de Cloudflare el ingress 
    - tope de tamaño de mensaje en el WebSocket (hoy solo `/upload` tiene `DefaultBodyLimit`);
    - comando `rotate`;
    - comprobar `Origin` del WS;
-   - atar el actor de chats compartidos al token (ver ToDo).
+   - atar el actor de chats compartidos al token (ver «Pendientes» en ESTADO.md).
 5. **Backups** (nada programado): `$HUB_STATE`, `~/.hermes/projects.db`, `.env`, `config.yaml`, base de Hindsight (pg0), `.hermes-ui/` de cada proyecto. Propuesta: timer diario con `restic`/`rsync` al NAS por Tailscale. Definir qué se migra desde local y qué arranca limpio.
 6. **Actualización/healthcheck**: script de despliegue (build local → copiar → reiniciar) guardando el binario anterior para rollback; endpoint `/health` en el Hub y chequeo externo.
 

@@ -1,10 +1,10 @@
 # Hermes Desktop propio — plan de diseño (solo documentación)
 
-Estado: **investigación y plan. No hay código ni cambios en `vps-1`.** Fecha: 2026-12-04.
+Estado: **investigación y plan. No hay código ni cambios en `el servidor`.** Fecha: 2026-12-04.
 
 ## 1. Objetivo
 
-Reemplazar el Desktop por defecto de Hermes (Electron, ~470k líneas TS, limitante en estética y estructura) por uno propio, **Server First**: todo corre en un servidor headless (`vps-1`) y se usa desde navegador, escritorio y celular.
+Reemplazar el Desktop por defecto de Hermes (Electron, ~470k líneas TS, limitante en estética y estructura) por uno propio, **Server First**: todo corre en un servidor headless (`el servidor`) y se usa desde navegador, escritorio y celular.
 
 Ideas base del usuario:
 
@@ -28,7 +28,7 @@ Ideas base del usuario:
 | Workspaces de agentes | `agent-workspace-linux`, backend **x11** (Xvfb + Openbox). |
 | Imágenes de los workspaces | Cada captura que el agente pide se le entrega al agente **y también se muestra al usuario**. |
 | Migración de Hermes fuera de root | Se documenta ahora; **no se ejecuta todavía**. |
-| Usuarios del servidor | **Un usuario Unix por perfil/persona** (`gael` y `amigo` son personas distintas), cada uno con su gateway, Hub y workspaces. |
+| Usuarios del servidor | **Un usuario Unix por perfil/persona** (`alice` y `bob` son personas distintas), cada uno con su gateway, Hub y workspaces. |
 | Hermes local original | Puede seguir instalado en paralelo (el gateway es el mismo). |
 
 ## 3. Cómo funciona Hermes (hechos verificados en el código)
@@ -47,7 +47,7 @@ Código en `~/.hermes/hermes-agent` (máquina local).
 ## 4. Arquitectura
 
 ```
-Servidor (vps-1, Debian 13)
+Servidor (el servidor, Debian 13)
  ├─ Gateway de Hermes (Python, existente)
  ├─ Hub (Rust, nuestro) ──── loopback ───► gateway (attach)
  │    ├─ proxy MCP ───────────────────────► agent-workspace-linux (stdio)
@@ -119,7 +119,7 @@ Tomado de la captura del usuario (tres columnas):
 - **Derecha, colapsable:** contexto del proyecto (archivos, widgets, tema, memoria, uso de contexto, workspaces).
 - **Móvil:** izquierda = cajón lateral; derecha = hoja inferior.
 
-## 8. Servidor `vps-1` — mediciones (solo lectura, 2026-12-04)
+## 8. Servidor `el servidor` — mediciones (solo lectura, 2026-12-04)
 
 | Dato | Valor |
 |---|---|
@@ -149,7 +149,7 @@ Lectura: un workspace con navegador cuesta entre ~0,4 y ~0,7 GB. Con ~7,2 GB lib
 
 Problema: hoy todo corre como root. Un agente con shell y navegador como root, o con acceso a las claves de otros perfiles, es el principal riesgo del plan.
 
-- **Decisión (2026-12-04): un usuario Unix por perfil, desde el inicio.** Cada perfil (`gael`, `amigo`) es una persona distinta, y dos perfiles bajo el mismo usuario no están aislados (un agente con shell lee las claves y archivos del otro). Ningún usuario es root; cada uno tiene `loginctl enable-linger`, home `700`, secretos `600`.
+- **Decisión (2026-12-04): un usuario Unix por perfil, desde el inicio.** Cada perfil (`alice`, `bob`) es una persona distinta, y dos perfiles bajo el mismo usuario no están aislados (un agente con shell lee las claves y archivos del otro). Ningún usuario es root; cada uno tiene `loginctl enable-linger`, home `700`, secretos `600`.
 - **Qué corre por usuario:** su propio gateway de Hermes (`HERMES_HOME` propio), su propia instancia del Hub, su `agent-workspace-linux` y sus perfiles de navegador. El control socket de agent-workspace-linux es del mismo uid y "sin protección entre usuarios por diseño": con un usuario por persona eso pasa a ser una ventaja.
 - **Instancia del Hub configurable** (puerto, directorio de estado, `HERMES_HOME`, ruta del MCP) con una plantilla `hub@.service`: agregar una persona = crear usuario + activar una instancia.
 - **Red:** un solo nodo Tailscale; cada Hub en su propio puerto sobre la IP de Tailscale (p. ej. 7001 y 7002). Cada persona empareja sus dispositivos con **su** Hub; los tokens no sirven en el otro. Tailscale no distingue usuarios Unix, así que la barrera es el token.
@@ -161,7 +161,7 @@ Problema: hoy todo corre como root. Un agente con shell y navegador como root, o
 ### Migración fuera de root (documentada, NO ejecutada)
 
 1. `hermes backup -o /ruta/segura/backup.zip` como root (el zip contiene claves y logins: permisos `600`, borrarlo al terminar).
-2. Crear un usuario por persona (p. ej. `gael`, `amigo`), activar linger en cada uno.
+2. Crear un usuario por persona (p. ej. `alice`, `bob`), activar linger en cada uno.
 3. Instalar Hermes en cada usuario (instalador oficial).
 4. Importar el perfil que corresponde a cada usuario (el backup trae todos los perfiles: restaurar solo el suyo en cada uno, sin copiar los del otro); revisar las opciones de `import` en un ensayo antes (la doc solo muestra `--keep-host`, pensado para agentes cloud).
 5. Verificar sesiones, perfiles, memoria (plugin `project-memory`, Hindsight), cron y bots de mensajería. Los tokens de bots solo pueden usarse en un Hermes a la vez: parar el de root antes de arrancar el nuevo.
@@ -184,7 +184,7 @@ Problema: hoy todo corre como root. Un agente con shell y navegador como root, o
 - Gateway de Hermes cambia rápido: fijar versión y generar tipos desde su OpenRPC.
 - `agent-workspace-linux` es pre-1.0: fijar versión y aislarlo detrás del gestor del Hub.
 - Seguridad: es acceso remoto a un agente que ejecuta comandos; solo red privada, token por dispositivo, usuario sin privilegios.
-- RAM sin swap en `vps-1`.
+- RAM sin swap en `el servidor`.
 - Notificaciones push con la app cerrada en móvil: fuera de la versión 1.
 - WebKitGTK con NVIDIA en el escritorio local (solo afecta al shell Tauri; la web no).
 
@@ -270,7 +270,7 @@ Bot Mode de Hermes dice "un Bot es un perfil". Este diseño dice "una persona es
 
 Consecuencias:
 
-- Los perfiles `gael` y `amigo` de hoy **dejan de ser "la persona"** y pasan a ser el perfil principal dentro del `~/.hermes` de cada usuario Unix. Es lo que la migración (§9) ya hace.
+- Los perfiles `alice` y `bob` de hoy **dejan de ser "la persona"** y pasan a ser el perfil principal dentro del `~/.hermes` de cada usuario Unix. Es lo que la migración (§9) ya hace.
 - **Choque real: `project-memory`.** El plugin nombra los bancos privados `person-<perfil>`. Si una persona tuviera varios perfiles (bots), su memoria se partiría. Propuesta: el banco privado se llama por **persona** (`person-<usuario Unix>`) y todos sus perfiles lo comparten; las notas propias de un bot irían a un banco aparte. Requiere tocar el plugin.
 - La interfaz usa **"agente"** para lo que está dentro de una persona y reserva **"Bot"** por si más adelante se quieren especialistas con chat permanente. El chat principal de un proyecto **no es un Bot** (§14).
 - Si algún día se activan los bots, no cambia el aislamiento entre personas: viven dentro del usuario de cada una.
@@ -279,7 +279,7 @@ Consecuencias:
 
 Registrado el 2026-12-04. El plugin (`project_memory/`) asume **perfil = persona**. Con un usuario Unix por persona y, más adelante, varios perfiles (bots) por persona, falla en tres puntos:
 
-1. **Banco privado por perfil.** `private_target(home, profile)` (`project_memory/core.py:211`) toma `bank_id_template` de `$HERMES_HOME/hindsight/config.json` y reemplaza `{profile}`; hoy da `person-<perfil>`. Corrección: banco privado **por persona** (un nombre fijo por usuario Unix, p. ej. `person-<usuario>`), compartido por todos sus perfiles; el banco propio de un bot, aparte. Cambia la plantilla que escribe `setup-profiles.sh` y la sustitución de `{profile}`. Migrar los bancos existentes (`person-gael`, `person-amigo`) sin perder datos.
+1. **Banco privado por perfil.** `private_target(home, profile)` (`project_memory/core.py:211`) toma `bank_id_template` de `$HERMES_HOME/hindsight/config.json` y reemplaza `{profile}`; hoy da `person-<perfil>`. Corrección: banco privado **por persona** (un nombre fijo por usuario Unix, p. ej. `person-<usuario>`), compartido por todos sus perfiles; el banco propio de un bot, aparte. Cambia la plantilla que escribe `setup-profiles.sh` y la sustitución de `{profile}`. Migrar los bancos existentes (`person-alice`, `person-bob`) sin perder datos.
 2. **Identidad de administrador por nombre de perfil.** `is_admin` compara `self.profile in c["admin_profiles"]` (`project_memory/__init__.py`). Con varios perfiles por persona hay que identificar por persona (usuario Unix) o por perfil principal.
 3. **Cola de propuestas compartida.** `Queue(c["queue_path"])` es un SQLite compartido entre perfiles; con usuarios Unix distintos necesita ruta común con permisos de grupo, y definir qué usuario corre el servidor Hindsight. Conecta con el pendiente de §12.
 

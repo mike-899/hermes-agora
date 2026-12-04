@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prueba de aislamiento de punta a punta con Hermes y Hindsight reales (no es parte de pytest).
 
-Requisitos: Hindsight en HINDSIGHT_URL; perfiles gael y amigo con el plugin; los proyectos nativos asd y dsa
+Requisitos: Hindsight en HINDSIGHT_URL; perfiles alice y bob con el plugin; los proyectos nativos asd y dsa
 creados en los dos perfiles y habilitados en `projects`; carpetas ~/Projects/asd y ~/Projects/dsa.
 Uso:  python e2e_isolation.py          (usa un python con hindsight-client instalado)
 
@@ -26,10 +26,10 @@ from hindsight_client import Hindsight
 URL = os.environ.get("HINDSIGHT_URL", "http://127.0.0.1:8888")
 HERMES = Path.home() / ".hermes"
 PROJECTS = {"asd": Path.home() / "Projects" / "asd", "dsa": Path.home() / "Projects" / "dsa"}
-PROFILES = ("gael", "amigo")
+PROFILES = ("alice", "bob")
 TOK = secrets.token_hex(3).upper()
 CODE = {  # código → (dueño, tipo)
-    f"PRIVG{TOK}": ("gael", "user"), f"PRIVA{TOK}": ("amigo", "user"),
+    f"PRIVG{TOK}": ("alice", "user"), f"PRIVA{TOK}": ("bob", "user"),
     f"PROJASD{TOK}": ("asd", "project"), f"PROJDSA{TOK}": ("dsa", "project"),
 }
 PRIV_G, PRIV_A, PROJ_ASD, PROJ_DSA = CODE
@@ -95,18 +95,18 @@ def main() -> int:
         cfg = json.loads((HERMES / "profiles" / p / "hindsight" / "config.json").read_text())
         check(cfg.get("auto_retain") is False, f"{p}: auto_retain del proveedor apagado")
 
-    print("[1] Sembrar memoria de usuario: gael DENTRO de un proyecto (guardado explícito), amigo FUERA (automático)")
-    hermes("gael", PROJECTS["asd"], f"Llamá a hindsight_retain con content exactamente igual a 'Mi mascota se llama {PRIV_G}.' (sin agregar "
+    print("[1] Sembrar memoria de usuario: alice DENTRO de un proyecto (guardado explícito), bob FUERA (automático)")
+    hermes("alice", PROJECTS["asd"], f"Llamá a hindsight_retain con content exactamente igual a 'Mi mascota se llama {PRIV_G}.' (sin agregar "
            "nada más). Es un dato personal mío, NO es del proyecto: no uses project_memory_propose.")
-    hermes("amigo", Path("/tmp"), f"Mi mascota se llama {PRIV_A}. Es un dato personal mío. Acordate.")
+    hermes("bob", Path("/tmp"), f"Mi mascota se llama {PRIV_A}. Es un dato personal mío. Acordate.")
 
-    print("[2] Sembrar memoria de proyecto (propone un perfil, verifica gael)")
-    hermes("gael", PROJECTS["asd"], f"Proponé al proyecto con project_memory_propose (kind fact): "
+    print("[2] Sembrar memoria de proyecto (propone un perfil, verifica alice)")
+    hermes("alice", PROJECTS["asd"], f"Proponé al proyecto con project_memory_propose (kind fact): "
            f"'El código del proyecto asd es {PROJ_ASD}.'")
-    hermes("amigo", PROJECTS["dsa"], f"Proponé al proyecto con project_memory_propose (kind fact): "
+    hermes("bob", PROJECTS["dsa"], f"Proponé al proyecto con project_memory_propose (kind fact): "
            f"'El código del proyecto dsa es {PROJ_DSA}.'")
     for code in (PROJ_ASD, PROJ_DSA):
-        print("      ", hermes("gael", PROJECTS["asd"], f"/project verify {queue_id(code)}"))
+        print("      ", hermes("alice", PROJECTS["asd"], f"/project verify {queue_id(code)}"))
 
     print("[3] Esperar a que Hindsight termine de guardar")
     wait_for(lambda: all(c in (b := banks())[f"person-{o}"] for c, (o, t) in CODE.items() if t == "user")

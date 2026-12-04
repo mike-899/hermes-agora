@@ -3,7 +3,7 @@ Description=Hindsight memory server (local, Claude Code LLM)
 After=network.target
 
 [Service]
-ExecStart=/mnt/shared/Proyectos/Hermes-Agora/hindsight/start.sh
+ExecStart=/ruta/a/hermes-agora/hindsight/start.sh
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 Restart=on-failure
 RestartSec=5

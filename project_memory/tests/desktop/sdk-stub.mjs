@@ -8,7 +8,7 @@ export const EmptyState = ({ title, description }) => h('div', null, `${title}: 
 export const PALETTE_AREA = 'palette', STATUSBAR_AREAS = { left: 'statusBar.left', right: 'statusBar.right' }
 export const calls = { notify: [], workspace: [], invalidated: 0 }
 export const host = {
-  state: { focusedStoredSessionId: atom('s1'), cwd: atom('/repo/inari'), profile: atom('gael') },
+  state: { focusedStoredSessionId: atom('s1'), cwd: atom('/repo/inari'), profile: atom('alice') },
   notify: m => calls.notify.push(m), notifyError: () => {},
   openWorkspace: (id, o) => { calls.workspace.push(id); o.render(); return () => {} }
 }
