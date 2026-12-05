@@ -8,155 +8,319 @@
 <meta property="og:title" content="Hermes Agora">
 <meta property="og:description" content="Chat, proyectos, widgets, pizarra y memoria por proyecto. Tu servidor, tus clientes.">
 <meta property="og:image" content="img/tema-cocina-de-barrio.webp">
+<meta name="theme-color" content="#0e0c0a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c2571a'/%3E%3Cpath d='M9 22V10h3v5h8v-5h3v12h-3v-5h-8v5z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #faf7f2; --surface: #fff; --fg: #1d1a16; --muted: #6a6258; --line: #e4dccf;
-    --accent: #c2571a; --accent-fg: #fff; --code: #f1ebe0; --shadow: 0 10px 40px #4a2f1422;
+    --bg: #f7f4ee; --bg-2: #efeae1; --surface: #ffffff; --fg: #17130f; --muted: #6b6359; --faint: #9a9186;
+    --line: #e3dccf; --line-2: #d6cdbd;
+    --accent: #c2571a; --accent-2: #e0874a; --accent-fg: #fff; --accent-soft: #c2571a14;
+    --code-bg: #17130f; --code-fg: #efe8dc;
+    --shadow: 0 1px 2px #2a1a0a0d, 0 12px 40px -12px #4a2f1430, 0 40px 80px -40px #4a2f1440;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --serif: "Instrument Serif", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #141210; --surface: #1c1916; --fg: #f1ebe2; --muted: #a39a8d; --line: #34302a; --accent: #f08a43; --accent-fg: #1a0e04; --code: #221e1a; --shadow: 0 10px 40px #000a; }
+    :root {
+      --bg: #0e0c0a; --bg-2: #15120f; --surface: #1a1613; --fg: #f3ede4; --muted: #a59c8f; --faint: #6f675d;
+      --line: #2a251f; --line-2: #3a332b;
+      --accent: #f08a43; --accent-2: #ffb27a; --accent-fg: #1a0e04; --accent-soft: #f08a431a;
+      --code-bg: #0a0908; --code-fg: #efe8dc;
+      --shadow: 0 1px 2px #0008, 0 20px 60px -20px #000c, 0 0 0 1px #ffffff08;
+    }
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  a { color: var(--accent); }
-  .wrap { width: min(1080px, 100% - 32px); margin-inline: auto; }
-  header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
-  .brand { font-weight: 700; letter-spacing: -.01em; text-decoration: none; color: inherit; display: flex; gap: 10px; align-items: center; }
-  .brand i { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; color: var(--accent-fg); font-style: normal; font-size: 14px; font-weight: 800; }
-  nav a { margin-left: 18px; color: var(--muted); text-decoration: none; font-size: 15px; }
-  nav a:hover { color: var(--fg); }
-  .hero { padding: 56px 0 24px; text-align: center; }
-  .pill { display: inline-block; padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; color: var(--muted); background: var(--surface); }
-  h1 { font-size: clamp(34px, 6vw, 60px); line-height: 1.05; letter-spacing: -.03em; margin: 18px auto 16px; max-width: 18ch; }
-  .lead { color: var(--muted); font-size: clamp(17px, 2.2vw, 21px); max-width: 60ch; margin: 0 auto 28px; }
-  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .btn { padding: 12px 22px; border-radius: 12px; border: 1px solid var(--line); text-decoration: none; font-weight: 600; color: var(--fg); background: var(--surface); }
-  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
-  .shot { border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow); width: 100%; height: auto; display: block; background: var(--surface); }
-  .hero .shot { margin-top: 44px; }
-  section { padding: 72px 0 8px; }
-  h2 { font-size: clamp(26px, 4vw, 38px); letter-spacing: -.02em; line-height: 1.15; margin: 0 0 12px; }
-  .sub { color: var(--muted); max-width: 62ch; margin: 0 0 28px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  img { max-width: 100%; }
+  .wrap { width: min(1160px, 100% - 32px); margin-inline: auto; }
+  ::selection { background: var(--accent); color: var(--accent-fg); }
+
+  .top { position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px); background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { font-weight: 600; letter-spacing: -.015em; text-decoration: none; color: inherit; display: flex; gap: 10px; align-items: center; font-size: 15px; }
+  .brand i { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(140deg, var(--accent-2), var(--accent)); display: grid; place-items: center; color: #fff; font-style: normal; font-size: 13px; font-weight: 700; box-shadow: inset 0 1px 0 #ffffff40, 0 2px 8px -2px var(--accent); }
+  nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  nav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; transition: color .15s, background .15s; }
+  nav a:hover { color: var(--fg); background: var(--bg-2); }
+  nav a.gh { color: var(--fg); border: 1px solid var(--line-2); margin-left: 8px; display: inline-flex; gap: 6px; align-items: center; }
+  nav a.gh svg { width: 15px; height: 15px; }
+
+  .hero { position: relative; padding: 96px 0 0; text-align: center; isolation: isolate; }
+  .hero::before { content: ""; position: absolute; inset: -64px 0 auto; height: 760px; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(600px 300px at 50% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
+      linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 56px 56px,
+      linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 56px 56px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 20%, #000 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 20%, #000 30%, transparent 75%); }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 6px; border: 1px solid var(--line-2); border-radius: 99px; font-size: 13px; color: var(--muted); background: color-mix(in srgb, var(--surface) 80%, transparent); font-weight: 500; }
+  .pill b { background: var(--accent-soft); color: var(--accent); padding: 1px 8px; border-radius: 99px; font-weight: 600; font-family: var(--mono); font-size: 12px; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(44px, 7.6vw, 92px); line-height: .98; letter-spacing: -.025em; margin: 26px auto 22px; max-width: 14ch; text-wrap: balance; }
+  h1 em { font-style: italic; background: linear-gradient(100deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .05em; }
+  .lead { color: var(--muted); font-size: clamp(17px, 2vw, 19px); max-width: 56ch; margin: 0 auto 34px; text-wrap: pretty; }
+  .cta { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 10px; border: 1px solid var(--line-2); text-decoration: none; font-weight: 600; font-size: 15px; color: var(--fg); background: var(--surface); transition: transform .15s, box-shadow .15s, border-color .15s; }
+  .btn:hover { transform: translateY(-1px); border-color: var(--faint); }
+  .btn.primary { background: var(--fg); color: var(--bg); border-color: transparent; box-shadow: 0 6px 20px -8px var(--fg); }
+  .btn span { transition: transform .15s; }
+  .btn:hover span { transform: translateX(3px); }
+
+  .frame { border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; transition: transform .3s cubic-bezier(.2,.7,.2,1); }
+  .frame::before { content: ""; display: block; height: 30px; border-bottom: 1px solid var(--line); background:
+      radial-gradient(circle at 16px 15px, #ff5f57 5px, transparent 5.5px),
+      radial-gradient(circle at 34px 15px, #febc2e 5px, transparent 5.5px),
+      radial-gradient(circle at 52px 15px, #28c840 5px, transparent 5.5px), var(--bg-2); }
+  .frame img { display: block; width: 100%; height: auto; }
+  figure:hover .frame { transform: translateY(-4px); }
+  .hero-shot { margin: 72px auto 0; position: relative; overflow: visible; }
+  .hero-shot img { border-radius: 0 0 14px 14px; }
+  .hero-shot::after { content: ""; position: absolute; inset: auto 10% -40px; height: 80px; background: var(--accent); filter: blur(80px); opacity: .25; z-index: -1; }
+
+  .strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 32px; padding: 40px 0 0; color: var(--faint); font-size: 13px; font-weight: 500; letter-spacing: .02em; }
+  .strip span { display: inline-flex; align-items: center; gap: 8px; }
+  .strip span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .6; }
+
+  section { padding: 128px 0 0; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin: 0 0 16px; display: flex; align-items: center; gap: 10px; }
+  .eyebrow::before { content: ""; width: 18px; height: 1px; background: currentColor; }
+  h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(36px, 5vw, 58px); letter-spacing: -.02em; line-height: 1.02; margin: 0 0 18px; max-width: 18ch; text-wrap: balance; }
+  h2 em { font-style: italic; color: var(--accent); }
+  h3 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .sub { color: var(--muted); max-width: 60ch; margin: 0 0 48px; font-size: 17px; text-wrap: pretty; }
+  .sub b { color: var(--fg); font-weight: 600; }
+  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 64px; align-items: end; margin-bottom: 48px; }
+  .head .sub { margin: 0; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
   figure { margin: 0; }
-  figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
-  .card h3 { margin: 0 0 6px; font-size: 17px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
-  pre { background: var(--code); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto; font: 14px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin: 0 0 16px; }
-  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .92em; background: var(--code); padding: 1px 6px; border-radius: 6px; }
-  pre code { background: none; padding: 0; }
-  .arch { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: stretch; text-align: center; }
-  .arch div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 8px; font-size: 14px; }
-  .arch b { display: block; font-size: 15px; }
-  .arch .hub { border-color: var(--accent); }
-  .clients { display: grid; gap: 6px; }
-  .clients span { border: 1px solid var(--line); border-radius: 8px; padding: 4px; font-size: 13px; background: var(--bg); }
-  .note { font-size: 14px; color: var(--muted); }
-  footer { margin-top: 80px; padding: 28px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
-  @media (max-width: 760px) {
-    .grid2, .grid3 { grid-template-columns: 1fr; }
-    .arch { grid-template-columns: 1fr 1fr; }
-    nav a:not(.keep) { display: none; }
-    section { padding-top: 52px; }
+  figcaption { font-size: 14px; color: var(--muted); margin-top: 14px; display: flex; gap: 10px; align-items: baseline; }
+  figcaption b { color: var(--fg); font-weight: 600; }
+  .num { font-family: var(--mono); font-size: 12px; color: var(--accent); border: 1px solid var(--line-2); border-radius: 6px; padding: 0 6px; }
+
+  .arch { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .arch > div { position: relative; padding: 28px 24px; background: var(--surface); border: 1px solid var(--line); }
+  .arch > div:first-child { border-radius: 16px 0 0 16px; }
+  .arch > div:last-child { border-radius: 0 16px 16px 0; }
+  .arch > div + div { border-left: 0; }
+  .arch > div + div::before { content: "→"; position: absolute; left: -12px; top: 28px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line-2); font-size: 12px; color: var(--muted); z-index: 1; }
+  .arch small { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--faint); }
+  .arch b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.015em; margin: 6px 0 8px; }
+  .arch p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+  .arch .hub { background: linear-gradient(180deg, var(--accent-soft), transparent), var(--surface); box-shadow: inset 0 2px 0 var(--accent); }
+  .arch .hub b { color: var(--accent); }
+  .clients { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .clients span { border: 1px solid var(--line-2); border-radius: 99px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); background: var(--bg); }
+
+  .split { margin-top: 64px; display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; }
+  .split h3 { font-family: var(--serif); font-weight: 400; font-size: clamp(28px, 3.4vw, 38px); line-height: 1.05; letter-spacing: -.015em; margin: 0 0 14px; }
+  .split .sub { margin: 0; }
+
+  .themes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 28px; }
+  .themes figure { grid-column: span 3; }
+  .themes figure:nth-child(n+3) { grid-column: span 2; }
+  .themes figure:nth-child(n+3) .frame::before { height: 22px; background:
+      radial-gradient(circle at 12px 11px, #ff5f57 3.5px, transparent 4px),
+      radial-gradient(circle at 25px 11px, #febc2e 3.5px, transparent 4px),
+      radial-gradient(circle at 38px 11px, #28c840 3.5px, transparent 4px), var(--bg-2); }
+
+  .note-box { display: flex; gap: 14px; align-items: flex-start; padding: 18px 20px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: var(--accent-soft); margin: 0 0 40px; font-size: 15px; color: var(--muted); max-width: 820px; }
+  .note-box svg { flex: none; width: 20px; height: 20px; color: var(--accent); margin-top: 2px; }
+  .note-box b { color: var(--fg); }
+  .card { background: var(--surface); padding: 30px 28px 32px; transition: background .2s; }
+  .card:hover { background: color-mix(in srgb, var(--surface) 94%, var(--accent)); }
+  .card .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); margin-bottom: 18px; }
+  .card .ic svg { width: 18px; height: 18px; }
+  .card h3 { margin: 0 0 6px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+
+  .start { display: grid; grid-template-columns: 4fr 7fr; gap: 56px; align-items: start; }
+  .start > div { min-width: 0; }
+  .terminal { border-radius: 14px; background: var(--code-bg); color: var(--code-fg); border: 1px solid #ffffff14; box-shadow: var(--shadow); overflow: hidden; }
+  .terminal .bar { display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 36px; border-bottom: 1px solid #ffffff12; font: 12px var(--mono); color: #8a8176; }
+  .terminal .bar i { width: 10px; height: 10px; border-radius: 50%; background: #3a342d; }
+  .terminal .bar span { margin-left: 8px; }
+  pre { margin: 0; padding: 20px 22px; overflow-x: auto; font: 13.5px/1.75 var(--mono); }
+  pre .c { color: #7c7368; }
+  pre .p { color: #ffb27a; user-select: none; }
+  code { font-family: var(--mono); font-size: .86em; background: var(--bg-2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+  pre code { background: none; border: 0; padding: 0; font-size: inherit; color: inherit; }
+  .reqs { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .reqs li { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 15px; font-weight: 500; }
+  .reqs li::before { content: "✓"; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; flex: none; }
+  .note { font-size: 14px; color: var(--muted); margin: 20px 0 0; }
+
+  .final { margin-top: 140px; text-align: center; padding: 80px 24px; border-radius: 24px; border: 1px solid var(--line); background:
+      radial-gradient(500px 220px at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent), var(--surface); }
+  .final h2 { margin: 0 auto 14px; }
+  .final .sub { margin: 0 auto 30px; }
+  footer { margin-top: 80px; padding: 32px 0 56px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; display: flex; flex-wrap: wrap; gap: 16px 24px; justify-content: space-between; align-items: center; }
+  footer nav a { padding: 4px 10px; }
+
+  @media (max-width: 900px) {
+    .head, .split, .start { grid-template-columns: 1fr; gap: 24px; }
+    .grid3 { grid-template-columns: 1fr 1fr; }
+    .arch { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .arch > div { border: 1px solid var(--line) !important; border-radius: 16px !important; }
+    .arch > div + div::before { display: none; }
+    .themes { grid-template-columns: 1fr 1fr; }
+    .themes figure, .themes figure:nth-child(n+3) { grid-column: span 1; }
   }
+  @media (max-width: 640px) {
+    .top nav a:not(.gh) { display: none; }
+    .hero { padding-top: 64px; }
+    section { padding-top: 88px; }
+    .grid2, .grid3, .arch, .themes { grid-template-columns: 1fr; }
+    .final { padding: 56px 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
+<header class="top">
+  <div class="wrap">
     <a class="brand" href="#"><i>H</i> Hermes Agora</a>
-    <nav><a href="#setup">Setup</a><a href="#temas">Temas</a><a href="#funciones">Funciones</a><a href="#empezar">Empezar</a><a class="keep" href="https://github.com/mike-899/hermes-agora">GitHub</a></nav>
-  </header>
+    <nav>
+      <a href="#setup">Setup</a><a href="#temas">Temas</a><a href="#funciones">Funciones</a><a href="#empezar">Empezar</a>
+      <a class="gh" href="https://github.com/mike-899/hermes-agora"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.780-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.020.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+    </nav>
+  </div>
+</header>
 
+<div class="wrap">
   <main>
     <div class="hero">
-      <span class="pill">v0.1.1 · desarrollo temprano</span>
-      <h1>Tu escritorio para Hermes, en cualquier pantalla</h1>
+      <span class="pill"><b>v0.1.2</b> Desarrollo temprano · código abierto</span>
+      <h1>Tu escritorio para Hermes, en <em>cualquier pantalla</em></h1>
       <p class="lead">Chat, proyectos, widgets, pizarra y memoria por proyecto. Todo corre en tu servidor; el navegador, el escritorio y el celular son clientes delgados que se actualizan solos.</p>
       <div class="cta">
-        <a class="btn primary" href="#empezar">Empezar</a>
+        <a class="btn primary" href="#empezar">Empezar <span>→</span></a>
         <a class="btn" href="https://github.com/mike-899/hermes-agora">Ver en GitHub</a>
       </div>
-      <img class="shot" src="img/tema-cocina-de-barrio.webp" alt="Hermes Agora con el tema «Cocina de barrio»: chat, lista de proyectos y panel de contexto" width="2880" height="1800">
+      <div class="frame hero-shot"><img src="img/tema-cocina-de-barrio.webp" alt="Hermes Agora con el tema «Cocina de barrio»: chat, lista de proyectos y panel de contexto" width="2880" height="1800"></div>
+      <div class="strip"><span>Navegador</span><span>Escritorio · AppImage</span><span>Android · APK</span><span>Hub en Rust</span><span>MCP</span></div>
     </div>
 
     <section id="que-es">
-      <h2>Server first</h2>
-      <p class="sub">Un <b>Hub</b> en Rust habla con el gateway de Hermes y sirve la web. Cada dispositivo se empareja con un token propio y revocable. La misma interfaz abre en todos lados.</p>
+      <div class="head">
+        <div><p class="eyebrow">Arquitectura</p><h2>Server <em>first</em></h2></div>
+        <p class="sub">Un <b>Hub</b> en Rust habla con el gateway de Hermes y sirve la web. Cada dispositivo se empareja con un token propio y revocable. La misma interfaz abre en todos lados.</p>
+      </div>
       <div class="arch" aria-label="Arquitectura">
-        <div><b>Clientes</b><div class="clients"><span>Navegador</span><span>Escritorio (Tauri)</span><span>Android (Tauri)</span></div></div>
-        <div class="hub"><b>Hub</b>Rust · axum<br>tokens, MCP, widgets, pizarra</div>
-        <div><b>Gateway</b>de Hermes<br>sesiones y modelos</div>
-        <div><b>Agentes</b>Hermes + memoria<br>por proyecto</div>
+        <div><small>01</small><b>Clientes</b><div class="clients"><span>Navegador</span><span>Escritorio (Tauri)</span><span>Android (Tauri)</span></div></div>
+        <div class="hub"><small>02</small><b>Hub</b><p>Rust · axum. Tokens, MCP, widgets y pizarra.</p></div>
+        <div><small>03</small><b>Gateway</b><p>De Hermes: sesiones y modelos.</p></div>
+        <div><small>04</small><b>Agentes</b><p>Hermes con memoria por proyecto.</p></div>
       </div>
     </section>
 
     <section id="setup">
-      <h2>Un setup que es una conversación</h2>
-      <p class="sub">Crear un proyecto pide solo un nombre y una carpeta. Después un agente de setup te entrevista: qué querés lograr, para quién es, cómo organizar la carpeta y qué extras valen la pena. La primera vez que abrís el Home pasa lo mismo, pero sobre vos y tu agente. Mientras dura, la interfaz solo deja seguir esa charla.</p>
-      <div class="grid2">
-        <figure><img class="shot" src="img/setup-1-proyecto.webp" alt="Nuevo proyecto: nombre y carpeta" loading="lazy"><figcaption>1 · Nombre y carpeta, nada más.</figcaption></figure>
-        <figure><img class="shot" src="img/setup-2-conversacion.webp" alt="El agente de setup abre la entrevista" loading="lazy"><figcaption>2 · El agente pregunta de a una cosa por vez.</figcaption></figure>
+      <div class="head">
+        <div><p class="eyebrow">Setup</p><h2>Un setup que es <em>una conversación</em></h2></div>
+        <p class="sub">Crear un proyecto pide solo un nombre y una carpeta. Después un agente de setup te entrevista: qué querés lograr, para quién es, cómo organizar la carpeta y qué extras valen la pena. La primera vez que abrís el Home pasa lo mismo, pero sobre vos y tu agente. Mientras dura, la interfaz solo deja seguir esa charla.</p>
       </div>
-      <h3 style="margin:36px 0 8px">La estética se elige mirando</h3>
-      <p class="sub">El agente propone tres direcciones pensadas para tu proyecto. Tocás una y la página entera se transforma para previsualizarla; «Aceptar» la guarda como tema.</p>
-      <img class="shot" src="img/setup-3-variantes.webp" alt="Tres variantes de estética previsualizadas en vivo" loading="lazy">
+      <div class="grid2">
+        <figure><div class="frame"><img src="img/setup-1-proyecto.webp" alt="Nuevo proyecto: nombre y carpeta" loading="lazy"></div><figcaption><span class="num">01</span> Nombre y carpeta, nada más.</figcaption></figure>
+        <figure><div class="frame"><img src="img/setup-2-conversacion.webp" alt="El agente de setup abre la entrevista" loading="lazy"></div><figcaption><span class="num">02</span> El agente pregunta de a una cosa por vez.</figcaption></figure>
+      </div>
+      <div class="split">
+        <div>
+          <p class="eyebrow">Paso 03</p>
+          <h3>La estética se elige mirando</h3>
+          <p class="sub">El agente propone tres direcciones pensadas para tu proyecto. Tocás una y la página entera se transforma para previsualizarla; «Aceptar» la guarda como tema.</p>
+        </div>
+        <div class="frame"><img src="img/setup-3-variantes.webp" alt="Tres variantes de estética previsualizadas en vivo" loading="lazy"></div>
+      </div>
     </section>
 
     <section id="temas">
-      <h2>El mismo producto, distinto carácter</h2>
-      <p class="sub">Cada proyecto tiene su tema: paleta, forma (cuadrada, suave, redonda o chaflanada), borde, tipografía y sombra. Son los mismos componentes con otros tokens, y el agente puede cambiarlos por MCP.</p>
-      <div class="grid2">
-        <figure><img class="shot" src="img/tema-fogon-nocturno.webp" alt="Tema Fogón nocturno" loading="lazy"><figcaption><b>Fogón nocturno</b> · ámbar y bordes chanflados</figcaption></figure>
-        <figure><img class="shot" src="img/tema-verde-mercado.webp" alt="Tema Verde mercado" loading="lazy"><figcaption><b>Verde mercado</b> · redondeado y fresco</figcaption></figure>
-        <figure><img class="shot" src="img/tema-terminal.webp" alt="Tema Terminal" loading="lazy"><figcaption><b>Terminal</b> · monoespaciada, fósforo verde</figcaption></figure>
-        <figure><img class="shot" src="img/tema-tinta-y-papel.webp" alt="Tema Tinta y papel" loading="lazy"><figcaption><b>Tinta y papel</b> · editorial, serif</figcaption></figure>
-        <figure><img class="shot" src="img/tema-neon-rosa.webp" alt="Tema Neón rosa" loading="lazy"><figcaption><b>Neón rosa</b> · oscura y juguetona</figcaption></figure>
-        <figure><img class="shot" src="img/pizarra.webp" alt="Pizarra SVG" loading="lazy"><figcaption><b>Pizarra</b> · SVG por proyecto; vos y el agente dibujan</figcaption></figure>
+      <div class="head">
+        <div><p class="eyebrow">Temas</p><h2>El mismo producto, <em>distinto carácter</em></h2></div>
+        <p class="sub">Cada proyecto tiene su tema: paleta, forma (cuadrada, suave, redonda o chaflanada), borde, tipografía y sombra. Son los mismos componentes con otros tokens, y el agente puede cambiarlos por MCP.</p>
+      </div>
+      <div class="themes">
+        <figure><div class="frame"><img src="img/tema-fogon-nocturno.webp" alt="Tema Fogón nocturno" loading="lazy"></div><figcaption><b>Fogón nocturno</b> ámbar y bordes chaflanados</figcaption></figure>
+        <figure><div class="frame"><img src="img/tema-verde-mercado.webp" alt="Tema Verde mercado" loading="lazy"></div><figcaption><b>Verde mercado</b> redondeado y fresco</figcaption></figure>
+        <figure><div class="frame"><img src="img/tema-terminal.webp" alt="Tema Terminal" loading="lazy"></div><figcaption><b>Terminal</b> monoespaciada, fósforo verde</figcaption></figure>
+        <figure><div class="frame"><img src="img/tema-tinta-y-papel.webp" alt="Tema Tinta y papel" loading="lazy"></div><figcaption><b>Tinta y papel</b> editorial, serif</figcaption></figure>
+        <figure><div class="frame"><img src="img/tema-neon-rosa.webp" alt="Tema Neón rosa" loading="lazy"></div><figcaption><b>Neón rosa</b> oscura y juguetona</figcaption></figure>
+      </div>
+      <div class="split">
+        <div>
+          <p class="eyebrow">Pizarra</p>
+          <h3>Un lienzo que comparten vos y el agente</h3>
+          <p class="sub">SVG por proyecto, con deshacer y exportación. Vos dibujás, el agente dibuja.</p>
+        </div>
+        <div class="frame"><img src="img/pizarra.webp" alt="Pizarra SVG" loading="lazy"></div>
       </div>
     </section>
 
     <section id="funciones">
-      <h2>Lo que trae</h2>
-      <p class="sub"><b>Depende del plugin <code>project_memory</code>:</b> los proyectos y su memoria aislada requieren ese plugin instalado en Hermes; la app de escritorio y Android es solo un cliente del Hub. A la derecha siempre ves el <b>proyecto</b>, el <b>contexto</b> del chat (uso, prompt, herramientas, skills, caché) y los <b>conectores</b> MCP con su estado.</p>
-      <div class="grid2" style="margin-bottom:24px">
-        <figure><img class="shot" src="img/widgets-fogon-nocturno.webp" alt="Widgets con el tema Fogón nocturno" loading="lazy"><figcaption><b>Widgets</b> que crea el agente, con el tema «Fogón nocturno»</figcaption></figure>
-        <figure><img class="shot" src="img/widgets-terminal.webp" alt="Los mismos widgets con el tema Terminal" loading="lazy"><figcaption>Los mismos widgets, tema «Terminal»: heredan los tokens</figcaption></figure>
+      <div class="head">
+        <div><p class="eyebrow">Funciones</p><h2>Lo que <em>trae</em></h2></div>
+        <p class="sub">A la derecha siempre ves el <b>proyecto</b>, el <b>contexto</b> del chat (uso, prompt, herramientas, skills, caché) y los <b>conectores</b> MCP con su estado.</p>
+      </div>
+      <div class="note-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><div><b>Depende del plugin <code>project_memory</code>:</b> los proyectos y su memoria aislada requieren ese plugin instalado en Hermes; la app de escritorio y Android es solo un cliente del Hub.</div></div>
+      <div class="grid2" style="margin-bottom:56px">
+        <figure><div class="frame"><img src="img/widgets-fogon-nocturno.webp" alt="Widgets con el tema Fogón nocturno" loading="lazy"></div><figcaption><b>Widgets</b> que crea el agente, con el tema «Fogón nocturno»</figcaption></figure>
+        <figure><div class="frame"><img src="img/widgets-terminal.webp" alt="Los mismos widgets con el tema Terminal" loading="lazy"></div><figcaption><b>Mismos widgets</b> tema «Terminal»: heredan los tokens</figcaption></figure>
       </div>
       <div class="grid3">
-        <div class="card"><h3>Chat en streaming</h3><p>Razonamiento, herramientas, aprobaciones, clarify/secret y reanudación tras cortes de conexión.</p></div>
-        <div class="card"><h3>Proyectos con tema</h3><p>Carpeta, adjuntos, descargas y estética propia guardada en <code>.hermes-ui/</code>.</p></div>
-        <div class="card"><h3>Widgets</h3><p>El agente los crea por MCP: gráficos 2D/3D, diagramas, secretos temporales. Iframe sandbox con permisos aprobados.</p></div>
-        <div class="card"><h3>Pizarra</h3><p>Lienzo SVG por proyecto, editable por vos y por el agente, con deshacer y exportación.</p></div>
-        <div class="card"><h3>Bots y chats compartidos</h3><p>Perfiles con memoria y alcance propios, y chats entre personas con consentimiento del dueño.</p></div>
-        <div class="card"><h3>Memoria por proyecto</h3><p>Plugin de Hermes sobre Hindsight con bancos aislados por persona y por proyecto.</p></div>
-        <div class="card"><h3>Vistas personalizadas</h3><p>Tipos de chat con su propia pantalla (dashboard, tablas, pestañas) que el agente define.</p></div>
-        <div class="card"><h3>Cambiar de Hub</h3><p>Desde la pantalla de acceso, con una dirección o el enlace de emparejamiento.</p></div>
-        <div class="card"><h3>Actualización automática</h3><p>AppImage firmado en escritorio y APK verificado por sha256 en Android. Una sola versión para todo.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div><h3>Chat en streaming</h3><p>Razonamiento, herramientas, aprobaciones, clarify/secret y reanudación tras cortes de conexión.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div><h3>Proyectos con tema</h3><p>Carpeta, adjuntos, descargas y estética propia guardada en <code>.hermes-ui/</code>.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div><h3>Widgets</h3><p>El agente los crea por MCP: gráficos 2D/3D, diagramas, secretos temporales. Iframe sandbox con permisos aprobados.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div><h3>Pizarra</h3><p>Lienzo SVG por proyecto, editable por vos y por el agente, con deshacer y exportación.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div><h3>Bots y chats compartidos</h3><p>Perfiles con memoria y alcance propios, y chats entre personas con consentimiento del dueño.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></div><h3>Memoria por proyecto</h3><p>Plugin de Hermes sobre Hindsight con bancos aislados por persona y por proyecto.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg></div><h3>Vistas personalizadas</h3><p>Tipos de chat con su propia pantalla (dashboard, tablas, pestañas) que el agente define.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></div><h3>Cambiar de Hub</h3><p>Desde la pantalla de acceso, con una dirección o el enlace de emparejamiento.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div><h3>Actualización automática</h3><p>AppImage firmado en escritorio y APK verificado por sha256 en Android. Una sola versión para todo.</p></div>
       </div>
     </section>
 
     <section id="empezar">
-      <h2>Empezar</h2>
-      <p class="sub">Necesitás Rust estable, Node 20+ y un gateway de Hermes en la misma máquina.</p>
-<pre><code>git clone https://github.com/mike-899/hermes-agora.git &amp;&amp; cd hermes-agora
-cargo build --release --manifest-path hub/Cargo.toml
-(cd web &amp;&amp; npm ci &amp;&amp; npm run build)
+      <div class="start">
+        <div>
+          <p class="eyebrow">Empezar</p>
+          <h2>En marcha en <em>cinco comandos</em></h2>
+          <p class="sub" style="margin-bottom:24px">Necesitás, en la misma máquina:</p>
+          <ul class="reqs"><li>Rust estable</li><li>Node 20+</li><li>Un gateway de Hermes</li></ul>
+        </div>
+        <div>
+          <div class="terminal">
+            <div class="bar"><i></i><i></i><i></i><span>hermes-agora — bash</span></div>
+<pre><code><span class="p">$ </span>git clone https://github.com/mike-899/hermes-agora.git &amp;&amp; cd hermes-agora
+<span class="p">$ </span>cargo build --release --manifest-path hub/Cargo.toml
+<span class="p">$ </span>(cd web &amp;&amp; npm ci &amp;&amp; npm run build)
 
-HUB_ADDR=127.0.0.1:7001 HUB_WEB=$PWD/web/build hub/target/release/hub serve
-HUB_ADDR=127.0.0.1:7001 hub/target/release/hub pair mi-pc   # token + QR</code></pre>
-      <p class="note">El servidor MCP <code>hermes-ui</code> de Hermes debe apuntar al mismo Hub que crea los chats; si no, el agente de setup no puede publicar variantes de estética. Despliegue con systemd en <a href="https://github.com/mike-899/hermes-agora/blob/main/deploy/README.md">deploy/README.md</a>; apps nativas en <a href="https://github.com/mike-899/hermes-agora/blob/main/shell/README.md">shell/README.md</a>.</p>
-      <p class="note">Estado honesto: varias piezas siguen sin probarse en dispositivos reales. Lo verificado y lo pendiente está en <a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/ESTADO.md">ESTADO.md</a>.</p>
+<span class="p">$ </span>HUB_ADDR=127.0.0.1:7001 HUB_WEB=$PWD/web/build hub/target/release/hub serve
+<span class="p">$ </span>HUB_ADDR=127.0.0.1:7001 hub/target/release/hub pair mi-pc   <span class="c"># token + QR</span></code></pre>
+          </div>
+          <p class="note">El servidor MCP <code>hermes-ui</code> de Hermes debe apuntar al mismo Hub que crea los chats; si no, el agente de setup no puede publicar variantes de estética. Despliegue con systemd en <a href="https://github.com/mike-899/hermes-agora/blob/main/deploy/README.md">deploy/README.md</a>; apps nativas en <a href="https://github.com/mike-899/hermes-agora/blob/main/shell/README.md">shell/README.md</a>.</p>
+          <p class="note">Estado honesto: varias piezas siguen sin probarse en dispositivos reales. Lo verificado y lo pendiente está en <a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/ESTADO.md">ESTADO.md</a>.</p>
+        </div>
+      </div>
     </section>
+
+    <div class="final">
+      <h2>Tu servidor, <em>tus clientes</em></h2>
+      <p class="sub">Código abierto, en desarrollo temprano. Probalo, rompelo y contanos.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/mike-899/hermes-agora">Ver en GitHub <span>→</span></a>
+        <a class="btn" href="https://github.com/mike-899/hermes-agora/blob/main/CONTRIBUTING.md">Contribuir</a>
+      </div>
+    </div>
   </main>
 
   <footer>
-    <span>Hermes Agora v0.1.1</span>
-    <span><a href="https://github.com/mike-899/hermes-agora">Código</a> · <a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/PLAN.md">Plan</a> · <a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/ESTADO.md">Estado</a> · <a href="https://github.com/mike-899/hermes-agora/blob/main/CONTRIBUTING.md">Contribuir</a> · <a href="https://github.com/NousResearch/hermes-agent">Hermes</a></span>
+    <a class="brand" href="#"><i>H</i> Hermes Agora <span style="color:var(--faint);font-weight:400">v0.1.2</span></a>
+    <nav><a href="https://github.com/mike-899/hermes-agora">Código</a><a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/PLAN.md">Plan</a><a href="https://github.com/mike-899/hermes-agora/blob/main/docs/hermes-desktop/ESTADO.md">Estado</a><a href="https://github.com/mike-899/hermes-agora/blob/main/CONTRIBUTING.md">Contribuir</a><a href="https://github.com/NousResearch/hermes-agent">Hermes</a></nav>
   </footer>
 </div>
 </body>

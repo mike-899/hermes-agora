@@ -2,13 +2,13 @@
 
 Instrucciones para agentes de código (Claude Code, Codex, etc.) y para quien contribuya. `CLAUDE.md` es un enlace simbólico a este archivo: editá solo `AGENTS.md`.
 
-**Versión única: `v0.1.1`.** Hub (`hub/`), web (`web/`), escritorio y Android (`shell/`) comparten versión. La fuente de verdad es `shell/src-tauri/tauri.conf.json`.
+**Versión única: `v0.1.2`.** Hub (`hub/`), web (`web/`), escritorio y Android (`shell/`) comparten versión. La fuente de verdad es `shell/src-tauri/tauri.conf.json`.
 
 ## Mapa del repo
 
 | Ruta | Qué hay |
 |---|---|
-| `hub/src/main.rs` | Métodos RPC permitidos, tokens por dispositivo, sirve la web y `/shell/` (updates) |
+| `hub/src/main.rs` | Métodos RPC permitidos, tokens por dispositivo, sirve la web y `/shell/` (updates heredados de 0.1.1; desde 0.1.2 salen de GitHub Releases) |
 | `hub/src/` (resto) | `mcp.rs` (herramientas MCP), `bots.rs`, `views.rs` (setup y vistas), `commons.rs`, `ui.rs` (temas y widgets), `wb.rs` (pizarra), `upstream.rs` (gateway) |
 | `web/src/lib/` | `hub.svelte.ts` (WS JSON-RPC), `chat.svelte.ts`, `widgets.ts`, `view/`, `wb/` (pizarra), `ui/` |
 | `shell/src-tauri/` | App Tauri 2: `src/update.rs` (updater de escritorio), `gen/android/` (`Updater.kt`) |
@@ -24,7 +24,7 @@ Al terminar **cualquier** cambio:
    - `npm run check` tiene 1 error previo conocido (`expr.test.ts` no encuentra `node:fs`); no cuenta como regresión.
 2. **Escritorio**: si tocaste algo que el shell use (launcher, capabilities, `hermes.system.*`, updater), compilá con `cargo tauri build --no-bundle`. Un cambio solo de web ya llega al shell, pero verificá que no rompa `hermes.system.*`.
 3. **Android**: si tocaste el shell, `gen/android` o permisos, compilá con `cargo tauri android build --apk` (`ANDROID_HOME=~/Android/Sdk`, `NDK_HOME=~/Android/Sdk/ndk/27.2.12479018`). Mantené paridad: lo que exista en escritorio debe existir en Android o degradar con gracia.
-4. **Publicar**: `HUB_PUBLIC_URL=<url> scripts/release.sh <X.Y.Z> "notas"` sube la versión en todas las plataformas, firma con `~/.tauri/hermes.key` y escribe `latest.json` y `android.json` en `$HUB_SHELL`. Subí versión en cada cambio visible (patch por defecto, minor para funciones).
+4. **Publicar**: `scripts/release.sh <X.Y.Z> "notas"` sube la versión en todas las plataformas, firma con `~/.tauri/hermes.key` y publica un GitHub Release (`gh`) con AppImage, APK, `latest.json` y `android.json`; las apps se actualizan desde ahí, no desde el Hub. Subí versión en cada cambio visible (patch por defecto, minor para funciones).
 5. **Documentar**: actualizá `docs/hermes-desktop/ESTADO.md` (qué se hizo, qué quedó sin probar) y su sección «Pendientes y sin probar».
 
 ## Reglas duras

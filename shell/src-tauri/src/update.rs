@@ -1,11 +1,13 @@
-// Autoactualización de escritorio: al cargar el Hub (una vez por arranque) pide `<hub>/shell/latest.json`, que el Hub sirve desde
-// $HUB_SHELL. La firma se verifica con la clave pública de tauri.conf.json; sin ella no se instala nada.
+// Autoactualización de escritorio: al cargar el Hub (una vez por arranque) pide `latest.json` del último release de GitHub
+// (independiente del Hub y de cualquier PC). La firma se verifica con la clave pública de tauri.conf.json; sin ella no se instala nada.
 // shortcut: solo comprueba al arrancar y siempre pregunta; sin comprobación periódica ni modo silencioso.
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{webview::PageLoadEvent, Manager, Webview};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_updater::UpdaterExt;
 
+/// Último release público; `scripts/release.sh` sube ahí latest.json, el AppImage y su firma.
+const ENDPOINT: &str = "https://github.com/mike-899/hermes-agora/releases/latest/download/latest.json";
 static DONE: AtomicBool = AtomicBool::new(false);
 
 pub fn on_page_load(w: &Webview, p: &tauri::webview::PageLoadPayload<'_>) {
@@ -18,7 +20,7 @@ pub fn on_page_load(w: &Webview, p: &tauri::webview::PageLoadPayload<'_>) {
         return;
     }
     let app = w.app_handle().clone();
-    let endpoint = format!("{}/shell/latest.json", url.origin().ascii_serialization());
+    let endpoint = ENDPOINT.to_string();
     tauri::async_runtime::spawn(async move {
         if let Err(e) = run(app, endpoint).await {
             eprintln!("actualización: {e}");

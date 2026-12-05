@@ -103,7 +103,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 ## Agora v0.1 (2026-12-04)
 - **Nombre y repo**: el proyecto se llama Hermes Agora y vive en `Hermes-Agora/` (antes `Hermes-Proyects/`), con git y repo público. README con capturas en la raíz.
 - **Versión compartida**: Hub, web, shell de escritorio y Android en `0.1.0` (fuente: `tauri.conf.json`; Android deriva `versionName`/`versionCode`).
-- **Sistema de actualizaciones**: el Hub sirve `$HUB_SHELL` en `/shell/`. Escritorio: `update.rs` consulta `latest.json` al cargar el Hub (AppImage firmado, pregunta antes de instalar). Android: `Updater.kt` consulta `android.json` (APK + sha256; el usuario confirma la instalación). Todo se publica con `scripts/release.sh` (**el script no se ha ejecutado de punta a punta todavía**).
+- **Sistema de actualizaciones (reemplazado en 0.1.2 por GitHub Releases, ver abajo)**: el Hub sirve `$HUB_SHELL` en `/shell/`. Escritorio: `update.rs` consulta `latest.json` al cargar el Hub (AppImage firmado, pregunta antes de instalar). Android: `Updater.kt` consulta `android.json` (APK + sha256; el usuario confirma la instalación). Todo se publica con `scripts/release.sh` (**el script no se ha ejecutado de punta a punta todavía**).
 - **Documentación agéntica**: `CLAUDE.md` exige que cada cambio se refleje en escritorio y Android y se publique como actualización.
 - Capturas del README: solo pantalla vacía y diálogo de proyecto nuevo; faltan chat, pizarra y widgets (requieren una sesión real).
 
@@ -155,7 +155,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - [ ] Opciones reales de `hermes import` entre usuarios.
 
 ### Release v0.1
-- [ ] Ejecutar `scripts/release.sh` de punta a punta y probar la autoactualización real (escritorio y Android) subiendo 0.1.1.
+- [ ] Ejecutar `scripts/release.sh` de punta a punta y probar la autoactualización real (escritorio y Android) subiendo 0.1.3 (primer release que se actualiza desde GitHub: 0.1.2 se instala a mano).
 - [ ] Capturas del README: chat, pizarra, widgets (hoy solo 2).
 
 ## Setup: view_patch "la vista no existe" (hermes-ui apunta a otro Hub)
@@ -177,3 +177,11 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - Versión subida a 0.1.1 en hub, web, shell y Android. **No se corrió `release.sh`**: shell y APK no se recompilaron ni se publicó el update.
 - Tests: web 24 ok, Hub 23 ok; `npm run check` mantiene el error previo de `node:fs`.
 - Sin probar: variantes de estética con un único Hub real, «Cambiar de Hub» en el shell, Android.
+
+
+## v0.1.2: actualizaciones globales + barra de prompt
+- Las actualizaciones salen de GitHub Releases (`releases/latest/download/latest.json` y `android.json`), no del Hub. `update.rs` y `Updater.kt` usan esa URL fija; `release.sh` publica con `gh release create`. Instalaciones previas (0.1.1) siguen mirando al Hub: hay que instalar 0.1.2 a mano una vez.
+- Cruz de borrar siempre visible; barras laterales redimensionables (arrastre, ancho recordado); barra superior solo con el título.
+- Composer: modelo, esfuerzo (`session.mutate` `reasoning`), permiso (solo etiqueta) y uso del plan (`usage.plan_gauge`) bajo el prompt.
+- **Sin probar**: esfuerzo y plan_gauge contra el gateway real; arrastre de barras en pantalla; el release de punta a punta (ver resultado abajo); autoactualización desde GitHub; dictado (pendiente).
+- Release: `release.sh` ahora exporta `TAURI_SIGNING_PRIVATE_KEY` con el contenido de la clave (tauri-cli ignora `_PATH`) y `NO_STRIP=true` (sin eso `linuxdeploy` falla en CachyOS). Aviso de tauri-cli: «`__TAURI_BUNDLE_TYPE` not found»; el updater del AppImage podría no funcionar: **sin probar**.

@@ -1,6 +1,6 @@
 [package]
 name = "hermes-shell"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Shell Tauri 2 de Hermes: abre la interfaz web que sirve el Hub (escritorio y móvil)."
 

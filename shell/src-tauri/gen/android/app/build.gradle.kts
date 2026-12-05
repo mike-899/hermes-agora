@@ -24,6 +24,15 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Firma de release: la clave y su contraseña viven fuera del repo (scripts/release.sh las exporta).
+    signingConfigs {
+        System.getenv("HERMES_KEYSTORE")?.let { ks ->
+            create("release") {
+                storeFile = file(ks); storePassword = System.getenv("HERMES_KEYSTORE_PASSWORD")
+                keyAlias = "hermes"; keyPassword = System.getenv("HERMES_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
@@ -37,6 +46,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }

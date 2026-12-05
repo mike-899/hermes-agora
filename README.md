@@ -4,7 +4,7 @@
 
 **El escritorio propio de [Hermes](https://github.com/NousResearch/hermes-agent): chat, proyectos, widgets, pizarra y memoria por proyecto, en el navegador, en el escritorio y en el celular.**
 
-`v0.1.1` · Hub en Rust · Web en Svelte 5 · Shell en Tauri 2 · _server first_
+`v0.1.2` · Hub en Rust · Web en Svelte 5 · Shell en Tauri 2 · _server first_
 
 <img src="docs/img/tema-cocina-de-barrio.webp" alt="Hermes Agora con el tema «Cocina de barrio»" width="92%">
 
@@ -110,13 +110,13 @@ Requisitos: Rust estable, Node 20+ y un gateway de Hermes en la misma máquina. 
 
 ## Versión y releases
 
-Hub, web, escritorio y Android comparten **una sola versión** (hoy `0.1.1`; fuente: `shell/src-tauri/tauri.conf.json`).
+Hub, web, escritorio y Android comparten **una sola versión** (hoy `0.1.2`; fuente: `shell/src-tauri/tauri.conf.json`).
 
 ```bash
-HUB_PUBLIC_URL=https://tu-hub scripts/release.sh 0.2.0 "qué cambió"
+scripts/release.sh 0.2.0 "qué cambió"
 ```
 
-Sube la versión en todos lados, compila, firma y publica en `$HUB_SHELL`; las apps instaladas detectan la nueva versión al abrir.
+Sube la versión en todos lados, compila, firma y publica un GitHub Release; las apps instaladas detectan la nueva versión al abrir (no dependen de ningún Hub).
 
 ## Documentación
 

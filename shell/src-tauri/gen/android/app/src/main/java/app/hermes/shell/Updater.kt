@@ -14,16 +14,17 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-// Autoactualización por APK propio. La página solo puede llamar a check() (sin argumentos): el origen sale del WebView y el APK
-// solo puede ser un nombre de archivo bajo <hub>/shell/, verificado con sha256; Android rechaza además cualquier APK
+// Autoactualización por APK propio. La página solo puede llamar a check() (sin argumentos): la base es fija (último release público de GitHub) y el APK
+// solo puede ser un nombre de archivo de ese release, verificado con sha256; Android rechaza además cualquier APK
 // firmado con otra clave. shortcut: pregunta al arrancar, sin barra de progreso; la instalación la confirma el usuario (Android no permite silenciosa).
+private const val BASE = "https://github.com/mike-899/hermes-agora/releases/latest/download/"
+
 class Updater(private val act: Activity, private val web: WebView) {
   @JavascriptInterface
   fun check() = act.runOnUiThread {
     val u = Uri.parse(web.url ?: return@runOnUiThread)
     if (u.scheme !in listOf("http", "https") || u.host == "tauri.localhost") return@runOnUiThread
-    val base = "${u.scheme}://${u.encodedAuthority}/shell/"
-    Thread { runCatching { run(base) } }.start()
+    Thread { runCatching { run(BASE) } }.start()
   }
 
   private fun get(url: String) = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 10000; readTimeout = 30000 }
