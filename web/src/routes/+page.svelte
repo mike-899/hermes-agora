@@ -157,6 +157,30 @@
     }
   }
 
+  async function pickEffort(e: Event) {
+    try { await chat?.setEffort((e.currentTarget as HTMLSelectElement).value) } catch (err: any) {
+      dialog.alert(`No se pudo cambiar el esfuerzo: ${err?.message ?? err}`)
+    }
+  }
+
+  // Ancho de las barras laterales: arrastrable y recordado.
+  const W = (k: string, d: number) => { try { return +(localStorage.getItem(k) || d) } catch { return d } }
+  let leftW = $state(W('hermes-left-w', 252))
+  let rightW = $state(W('hermes-right-w', 280))
+  function resize(side: 'left' | 'right', e: PointerEvent) {
+    const x0 = e.clientX, w0 = side === 'left' ? leftW : rightW
+    const move = (m: PointerEvent) => {
+      const w = Math.min(560, Math.max(180, w0 + (side === 'left' ? m.clientX - x0 : x0 - m.clientX)))
+      if (side === 'left') leftW = w; else rightW = w
+    }
+    const up = () => {
+      removeEventListener('pointermove', move)
+      try { localStorage.setItem(side === 'left' ? 'hermes-left-w' : 'hermes-right-w', String(side === 'left' ? leftW : rightW)) } catch {}
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up, { once: true })
+  }
+
   async function newTyped(type: string) {
     const p = projects.active
     if (!p) return
@@ -365,7 +389,7 @@
     </form>
   </main>
 {:else}
-  <div class="app" class:right-open={rightOpen} class:locked={!!pending}>
+  <div class="app" class:right-open={rightOpen} class:locked={!!pending} style:--left-w="{leftW}px" style:--right-w="{rightW}px">
     {#if menusOpen}<Menus onclose={() => (menusOpen = false)} />{/if}
     {#if botFormOpen}<BotForm onclose={() => (botFormOpen = false)} ondone={(n) => { botFormOpen = false; openBot(n) }} />{/if}
     {#if setupOpen}<ProjectSetup onclose={() => (setupOpen = false)} ondone={projectCreated} />{/if}
@@ -421,6 +445,7 @@
         </span>
         <button class="icon-btn" onclick={() => hub.logout()} title="Salir" aria-label="Salir">{@render icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}</button>
       </footer>
+      <div class="grip l" role="separator" aria-orientation="vertical" onpointerdown={(e) => resize('left', e)}></div>
     </aside>{/if}
 
     <main class="center" class:view-full={full} class:chat-open={chatOpen}>
@@ -428,11 +453,6 @@
         {#if !pending}<button class="icon-btn mobile-only" onclick={() => (leftOpen = !leftOpen)} aria-label="Proyectos">{@render icon('M4 7h16M4 12h16M4 17h10')}</button>{/if}
         <div class="title-wrap">
           <b class="title">{chat?.title || projects.active?.label || 'Hermes'}</b>
-          <select class="pill model" aria-label="Modelo" value={`${models.pick.provider}|${chat?.model || models.pick.model}`} onchange={pickModel} disabled={chat?.running || !!pending}>
-            {#each models.options.length ? models.options : [models.pick] as o}
-              <option value={`${o.provider}|${o.model}`}>{o.model}</option>
-            {/each}
-          </select>
         </div>
         <span class="spacer"></span>
         <div class="tabs" aria-label="Pestañas"></div>
@@ -539,11 +559,17 @@
             </ul>
           {/if}
           <div class="statusbar">
-            <span class="state" class:busy={chat.running}><span class="dot on"></span>{chat.running ? 'trabajando' : 'listo'}</span>
-            {#if chat.mode}<span class:warn={chat.mode === 'yolo'}>modo {chat.mode}</span>{/if}
-            {#if chat.usage.total}<span title="Tokens de este chat">{nf.format(chat.usage.total)} tok</span>{/if}
-            {#if chat.usage.context_percent != null}<span title="Contexto usado">ctx {chat.usage.context_percent}%</span>{/if}
-            {#if projects.active?.totalCostUsd}<span title="Costo del proyecto">${projects.active.totalCostUsd.toFixed(2)}</span>{/if}
+            <select class="pill" aria-label="Modelo" value={`${models.pick.provider}|${chat.model || models.pick.model}`} onchange={pickModel} disabled={chat.running || !!pending}>
+              {#each models.options.length ? models.options : [models.pick] as o}
+                <option value={`${o.provider}|${o.model}`}>{o.model}</option>
+              {/each}
+            </select>
+            <select class="pill" aria-label="Esfuerzo" value={chat.effort || 'medium'} onchange={pickEffort} disabled={chat.running || !!pending}>
+              {#each ['low', 'medium', 'high', 'xhigh'] as l}<option value={l}>{l}</option>{/each}
+            </select>
+            {#if chat.mode}<span class="pill" class:warn={chat.mode === 'yolo'} title="Permisos">{chat.mode}</span>{/if}
+            <span class="grow"></span>
+            {#if chat.usage.plan_gauge}{@const g = chat.usage.plan_gauge}<span class="pill" title="Uso del plan{g.resets_at_ms ? ` · reinicia ${new Date(g.resets_at_ms).toLocaleString()}` : ''}">{g.label} {Math.round(g.used_bp / 100)}%</span>{/if}
             {#if chat.error}<span class="err">{chat.error}</span>{/if}
             {#if attError}<span class="err">{attError}</span>{/if}
           </div>
@@ -553,6 +579,7 @@
 
     {#if rightOpen}<button class="backdrop sheet-bd" aria-label="Cerrar contexto" onclick={() => (rightOpen = false)}></button>{/if}
     <aside class="right" aria-hidden={!rightOpen}>
+      <div class="grip r" role="separator" aria-orientation="vertical" onpointerdown={(e) => resize('right', e)}></div>
       <span class="grab" aria-hidden="true"></span>
       <p class="label">Proyecto</p>
       <h3>{projects.active?.label ?? 'Proyecto'}</h3>

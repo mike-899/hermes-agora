@@ -30,6 +30,7 @@ export class Chat {
   usage = $state<Record<string, any>>({})
   info = $state<Record<string, any>>({}) // tools, skills, mcp_servers… de la sesión (barra de contexto)
   mode = $state('')
+  effort = $state('')
   error = $state('')
   loading = $state(true)
 
@@ -118,7 +119,18 @@ export class Chat {
     if (!i) return
     if (i.usage) this.usage = i.usage
     for (const k of ['tools', 'skills', 'mcp_servers', 'system_prompt', 'cwd']) if (k in i) this.info[k] = i[k]
+    if (i.reasoning_effort) this.effort = String(i.reasoning_effort)
     if ('approval_mode' in i) this.mode = i.yolo ? 'yolo' : String(i.approval_mode || '')
+  }
+
+  /** Cambia el esfuerzo de razonamiento de este chat (session.mutate 'reasoning'). */
+  async setEffort(effort: string) {
+    const s: any = await hub.call('session.resume', { session_id: this.sid, source: 'gui' })
+    await (hub.call as any)('session.mutate', {
+      session_id: this.sid, operation: 'reasoning', request_id: crypto.randomUUID(),
+      expected_revision: s.revision, expected_generation: s.execution_generation, payload: { effort }
+    })
+    this.effort = effort
   }
 
   /** Responde un clarify/secret con un frame JSON-RPC del mismo id. El valor de un secreto no se guarda ni se loguea. */
