@@ -29,16 +29,18 @@
   let thread = $state<HTMLElement>()
   let setupOpen = $state(false)
   let botFormOpen = $state(false)
-  // Primera apertura: sin la marca `--hermes-setup` en el tema global, el Home arranca su setup como conversación (igual que un proyecto nuevo).
+  // Primera apertura: sin la marca `--hermes-setup` en el tema global, el Home arranca su setup como conversación, antes de crear ningún proyecto.
   async function checkHomeSetup() {
     try { if (localStorage.getItem('hermes-home-setup')) return } catch {}
     const g = (await hub.call('hub.theme.get', { project: '_global' }).catch(() => null)) as Record<string, string> | null
+    const home = projects.list.find((p) => p.isNoProject)
     if (!g || g['--hermes-setup'] || pending) return
-    // Sin proyecto con carpeta no hay dónde correr al agente de setup (prompt() está bloqueado en el shell): se crea el primero.
-    if (!projects.active?.path) return void (setupOpen = true)
+    // Hermes sin sesiones todavía no devuelve el nodo Home en projects.tree: el setup de Home usa `_global`, que ya vive en el estado del Hub.
+    if (home) await projects.select(home.id)
+    // Home no tiene carpeta: sin cwd el gateway lo corre en Home. La marca se pone solo si el setup arrancó (si falla, se reintenta al recargar).
+    if (!(await startSetup(home?.id ?? '_global', 'Hola, es mi primera vez en Hermes. Este setup es de mi Home, no de un proyecto: entrevistame sobre quién soy, cómo querés que sea mi agente (personalidad, p. ej. un personaje) y la estética; saltá lo de carpeta y documentos. Empecemos.', false))) return
     await hub.call('hub.theme.set', { project: '_global', tokens: { '--hermes-setup': '1' }, merge: true })
     try { localStorage.setItem('hermes-home-setup', '1') } catch {}
-    await startSetup(projects.active.id, 'Hola, es mi primera vez en Hermes. Este setup es de mi Home, no de un proyecto: entrevistame sobre quién soy, cómo querés que sea mi agente (personalidad, p. ej. un personaje) y la estética; saltá lo de carpeta y documentos. Empecemos.')
   }
   let menusOpen = $state(false)
   let openedBot = $state('')
@@ -223,17 +225,19 @@
     }
   }
 
-  async function startSetup(id: string, hello: string) {
+  async function startSetup(id: string, hello: string, withPath = true): Promise<boolean> {
     try {
       // Agente de setup: Sonnet con reasoning bajo, independiente del modelo elegido para los chats.
-      const sid = await views.create(id, 'setup', { cwd: await projects.requirePath(), model: 'claude-sonnet-5-5', provider: 'anthropic', reasoning: 'low' })
+      const sid = await views.create(id, 'setup', { ...(withPath ? { cwd: await projects.requirePath() } : {}), model: 'claude-sonnet-5-5', provider: 'anthropic', reasoning: 'low' })
       await projects.load()
       open(sid)
       pending = { project: id, session_id: sid }
       chat?.send(hello)
+      return true
     } catch (e: any) {
       dialog.alert(`No se pudo iniciar el setup: ${e?.message ?? e}`)
       await newChat()
+      return false
     }
   }
 
