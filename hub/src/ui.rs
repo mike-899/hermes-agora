@@ -54,6 +54,25 @@ fn widgets_dir(state: &Path, scope: &str) -> PathBuf {
 }
 
 /// Asocia el proyecto a su carpeta y migra lo que tenía en el estado del Hub (sin pisar lo que ya haya en la carpeta).
+/// Marcador `.agora/project.yaml` que lee Plugin-Agora. Quien crea el proyecto es la persona dueña del Hub
+/// (`$USER`): queda como admin y único miembro. Si ya existe no se toca (el admin edita `members` a mano).
+pub fn mark(project: &str, dir: &str, me: &str) -> Result<Value> {
+    need(project, "proyecto")?;
+    if !Path::new(dir).is_absolute() || !Path::new(dir).is_dir() {
+        bail!("la carpeta del proyecto debe ser una ruta absoluta existente");
+    }
+    if me.is_empty() || !me.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) {
+        bail!("usuario inválido");
+    }
+    let f = Path::new(dir).join(".agora/project.yaml");
+    if f.exists() {
+        return Ok(json!({"created": false}));
+    }
+    std::fs::create_dir_all(f.parent().unwrap())?;
+    std::fs::write(&f, format!("project: {project}\nadmin: {me}\nmembers: [{me}]\n"))?;
+    Ok(json!({"created": true}))
+}
+
 pub fn register(state: &Path, project: &str, dir: &str) -> Result<Value> {
     need(project, "proyecto")?;
     if project == GLOBAL || !Path::new(dir).is_absolute() || !Path::new(dir).is_dir() {
@@ -148,9 +167,93 @@ pub fn theme_set(state: &Path, project: &str, tokens: &Map<String, Value>, merge
         if !k.starts_with("--") || k.len() > 64 || s.len() > 200 || s.contains(['{', '}', ';', '<']) {
             bail!("token inválido: {k}");
         }
+        css_check(s).with_context(|| format!("token {k}"))?;
     }
-    let mut out = if merge { theme_get(state, project)?.as_object().cloned().unwrap_or_default() } else { Map::new() };
+    let mut out = theme_get(state, project)?.as_object().cloned().unwrap_or_default();
+    if !merge {
+        out.retain(|k, _| k.starts_with('$')); // los extras de style_set (css, layout, fondo, regiones) sobreviven al reemplazo de tokens
+    }
     out.extend(tokens.clone());
+    let v = Value::Object(out);
+    write_json(&theme_path(state, project), &v)?;
+    Ok(v)
+}
+
+/// CSS del proyecto: sin imports, scripts ni recursos externos; llaves balanceadas (la web lo anida bajo `div.app`).
+/// url() solo con data:image/ (png, jpeg, webp, gif) o una ruta del propio Hub ("/…", no "//").
+pub fn css_check(css: &str) -> Result<()> {
+    if css.len() > 32 * 1024 {
+        bail!("css demasiado grande (máx. 32 KB)");
+    }
+    let low = css.to_lowercase().replace(char::is_whitespace, "");
+    for bad in ["@import", "@charset", "@font-face", "expression(", "javascript:", "-moz-binding", "behavior:", "<", "\\", "/*", "image-set(", "src("] {
+        if low.contains(bad) {
+            bail!("css no permitido: contiene '{bad}'");
+        }
+    }
+    let mut rest = low.as_str();
+    while let Some(i) = rest.find("url(") {
+        rest = &rest[i + 4..];
+        let u = rest.trim_start_matches(['"', '\'']);
+        let ok = ["data:image/png", "data:image/jpeg", "data:image/webp", "data:image/gif"].iter().any(|p| u.starts_with(p)) || (u.starts_with('/') && !u.starts_with("//"));
+        if !ok {
+            bail!("url() solo admite data:image/(png|jpeg|webp|gif) o rutas del Hub que empiecen con /");
+        }
+    }
+    let mut depth = 0i32;
+    for c in css.chars() {
+        depth += (c == '{') as i32 - (c == '}') as i32;
+        if depth < 0 {
+            bail!("css con llaves desbalanceadas");
+        }
+    }
+    if depth != 0 {
+        bail!("css con llaves desbalanceadas");
+    }
+    Ok(())
+}
+
+/// Extras del tema, guardados en theme.json con clave `$…`: css (hoja scopeada al proyecto), layout ({left,right,header: bool}),
+/// bg ({image, size, fixed}) y regions ({top, bottom}: listas de nodos de layout, p. ej. widgets). null borra la clave.
+pub fn style_set(state: &Path, project: &str, patch: &Map<String, Value>) -> Result<Value> {
+    need(project, "proyecto")?;
+    let mut out = theme_get(state, project)?.as_object().cloned().unwrap_or_default();
+    for (k, v) in patch {
+        let key = format!("${k}");
+        if v.is_null() {
+            out.remove(&key);
+            continue;
+        }
+        match k.as_str() {
+            "css" => css_check(v.as_str().context("css debe ser texto")?)?,
+            "layout" => {
+                let o = v.as_object().context("layout debe ser un objeto")?;
+                if o.iter().any(|(k, v)| !matches!(k.as_str(), "left" | "right" | "header") || !v.is_boolean()) {
+                    bail!("layout: solo left, right, header (booleanos; false oculta)");
+                }
+            }
+            "bg" => {
+                let o = v.as_object().context("bg debe ser un objeto")?;
+                if o.keys().any(|k| !matches!(k.as_str(), "image" | "size" | "fixed")) {
+                    bail!("bg: solo image, size (cover|contain|auto), fixed");
+                }
+                if let Some(img) = o.get("image") {
+                    if img.as_str().is_some_and(|i| i.contains(['"', ')', '\\', '\n', '\'', ' '])) {
+                        bail!("bg.image no puede llevar comillas, paréntesis, barras ni espacios");
+                    }
+                    css_check(&format!("a{{background:url({})}}", img.as_str().context("bg.image debe ser texto")?))?;
+                }
+            }
+            "regions" => {
+                let o = v.as_object().context("regions debe ser un objeto")?;
+                if o.iter().any(|(k, v)| !matches!(k.as_str(), "top" | "bottom") || !v.is_array()) || v.to_string().len() > 64 * 1024 {
+                    bail!("regions: top y bottom, listas de nodos (máx. 64 KB)");
+                }
+            }
+            _ => bail!("estilo desconocido '{k}' (css, layout, bg, regions)"),
+        }
+        out.insert(key, v.clone());
+    }
     let v = Value::Object(out);
     write_json(&theme_path(state, project), &v)?;
     Ok(v)
@@ -315,6 +418,42 @@ pub fn widget_delete(state: &Path, scope: &str, id: &str) -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mark_writes_marker_once() {
+        use super::*;
+        let d = std::env::temp_dir().join(format!("hub-mark-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let dir = d.to_str().unwrap();
+        assert_eq!(mark("nube", dir, "bob").unwrap()["created"], true);
+        assert_eq!(std::fs::read_to_string(d.join(".agora/project.yaml")).unwrap(), "project: nube\nadmin: bob\nmembers: [bob]\n");
+        assert_eq!(mark("nube", dir, "alice").unwrap()["created"], false);
+        assert!(mark("nube", "relativa", "bob").is_err() && mark("nube", dir, "a b").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn css_and_style() {
+        use super::*;
+        assert!(css_check(".msg { color: red; } @media (min-width:1px){ a{b:c} }").is_ok());
+        assert!(css_check("a{background:url(data:image/png;base64,AAAA)} b{background:url('/files/x.png')}").is_ok());
+        for bad in ["@import 'x';", "a{background:url(https://x.io/a.png)}", "a{background:url(//x.io/a)}", "} body{display:none} a{", "a{width:expression(1)}", "a{", "a{background:url(data:image/svg+xml,x)}"] {
+            assert!(css_check(bad).is_err(), "{bad}");
+        }
+        let d = std::env::temp_dir().join(format!("hub-style-{}", std::process::id()));
+        let m = |v: Value| v.as_object().unwrap().clone();
+        style_set(&d, "p", &m(json!({"css": "a{b:c}", "layout": {"left": false}, "bg": {"image": "/x.png"}, "regions": {"top": [{"type": "markdown", "text": "hola"}]}}))).unwrap();
+        assert!(style_set(&d, "p", &m(json!({"layout": {"foo": true}}))).is_err());
+        assert!(style_set(&d, "p", &m(json!({"bg": {"image": "x\") ,y"}}))).is_err());
+        assert!(style_set(&d, "p", &m(json!({"script": "x"}))).is_err());
+        theme_set(&d, "p", &m(json!({"--bg": "#000"})), false).unwrap();
+        assert!(theme_set(&d, "p", &m(json!({"--bg": "url(https://x.io/a)"})), true).is_err());
+        let t = theme_get(&d, "p").unwrap();
+        assert_eq!((t["--bg"].as_str(), t["$css"].as_str()), (Some("#000"), Some("a{b:c}")));
+        style_set(&d, "p", &m(json!({"css": null}))).unwrap();
+        assert!(theme_get(&d, "p").unwrap().get("$css").is_none());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {

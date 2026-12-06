@@ -1,7 +1,7 @@
 // Subida y descarga de archivos contra el Hub (POST /upload, GET /download). Auth por cabecera, nunca en la URL.
 import { hub } from './hub.svelte'
 
-export type Attachment = { n: number; kind: 'img' | 'file'; name: string; path: string }
+export type Attachment = { n: number; kind: 'img' | 'file'; name: string; path: string; thumb?: string }
 
 const auth = () => ({ Authorization: `Bearer ${hub.token}` })
 
@@ -28,16 +28,36 @@ export async function download(path: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-const tag = (a: Pick<Attachment, 'kind' | 'n'>) => `${a.kind} ${a.n}`
-
-/** Referencia que se inserta en el texto: [img 1]. */
-export const token = (a: Pick<Attachment, 'kind' | 'n'>) => `[${tag(a)}]`
-
 /** Numera el próximo adjunto de su clase dentro del borrador. */
 export const nextN = (atts: Attachment[], kind: Attachment['kind']) => atts.filter((a) => a.kind === kind).reduce((m, a) => Math.max(m, a.n), 0) + 1
 
-/** Texto final: el borrador + una línea `img1: /ruta` por cada referencia que sigue en el texto. */
+/** Texto final: el borrador + una línea `img1: /ruta` por cada adjunto ya subido (el texto no lleva marcas). */
 export function compose(text: string, atts: Attachment[]): string {
-  const used = atts.filter((a) => text.includes(token(a)))
-  return used.length ? `${text.trimEnd()}\n\n${used.map((a) => `${a.kind}${a.n}: ${a.path}`).join('\n')}` : text
+  const ok = atts.filter((a) => a.path)
+  return ok.length ? `${text.trimEnd()}\n\n${ok.map((a) => `${a.kind}${a.n}: ${a.path}`).join('\n')}`.trim() : text
+}
+
+/** Inversa de compose para mostrar un mensaje enviado: separa las líneas `imgN:`/`fileN:` finales del texto. */
+export function splitAtts(text: string): { text: string; atts: { kind: 'img' | 'file'; path: string }[] } {
+  const lines = text.split('\n')
+  const atts: { kind: 'img' | 'file'; path: string }[] = []
+  while (lines.length) {
+    const m = lines[lines.length - 1].match(/^(img|file)\d+: (\/.+)$/)
+    if (!m) break
+    atts.unshift({ kind: m[1] as 'img' | 'file', path: m[2] })
+    lines.pop()
+  }
+  return atts.length ? { text: lines.join('\n').trimEnd(), atts } : { text, atts }
+}
+
+const blobs = new Map<string, Promise<string>>()
+/** URL local (blob) de un archivo del servidor, con auth por cabecera; cacheada por ruta. */
+export function blobUrl(path: string): Promise<string> {
+  let p = blobs.get(path)
+  if (!p) {
+    p = fetch(`/download?${new URLSearchParams({ path })}`, { headers: auth() }).then(check).then((r) => r.blob()).then((b) => URL.createObjectURL(b))
+    p.catch(() => blobs.delete(path))
+    blobs.set(path, p)
+  }
+  return p
 }

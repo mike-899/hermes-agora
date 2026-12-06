@@ -16,10 +16,12 @@
   import { views } from '$lib/view/views.svelte'
   import { nodes } from '$lib/view/bind'
   import ViewNode from '$lib/view/ViewNode.svelte'
-  import Whiteboard from '$lib/wb/Whiteboard.svelte'
+  import Region from '$lib/view/Region.svelte'
   import CommonsAsks from '$lib/ui/CommonsAsks.svelte'
-  let wbOpen = $state(false)
-  import { upload, token, nextN, compose, type Attachment } from '$lib/files'
+  import { upload, nextN, compose, splitAtts, blobUrl, type Attachment } from '$lib/files'
+  import { loadDraft, saveDraft } from '$lib/drafts'
+  import { cacheDel } from '$lib/cache'
+  import ImageEditor from '$lib/wb/ImageEditor.svelte'
 
   let tokenInput = $state('')
   let chat = $state<Chat | null>(null)
@@ -31,7 +33,7 @@
   let botFormOpen = $state(false)
   // Primera apertura: sin la marca `--hermes-setup` en el tema global, el Home arranca su setup como conversación, antes de crear ningún proyecto.
   async function checkHomeSetup() {
-    try { if (localStorage.getItem('hermes-home-setup')) return } catch {}
+    try { if (localStorage.getItem('hermes-home-setup-v2')) return } catch {}
     const g = (await hub.call('hub.theme.get', { project: '_global' }).catch(() => null)) as Record<string, string> | null
     const home = projects.list.find((p) => p.isNoProject)
     if (!g || g['--hermes-setup'] || pending) return
@@ -40,7 +42,7 @@
     // Home no tiene carpeta: sin cwd el gateway lo corre en Home. La marca se pone solo si el setup arrancó (si falla, se reintenta al recargar).
     if (!(await startSetup(home?.id ?? '_global', 'Hola, es mi primera vez en Hermes. Este setup es de mi Home, no de un proyecto: entrevistame sobre quién soy, cómo querés que sea mi agente (personalidad, p. ej. un personaje) y la estética; saltá lo de carpeta y documentos. Empecemos.', false))) return
     await hub.call('hub.theme.set', { project: '_global', tokens: { '--hermes-setup': '1' }, merge: true })
-    try { localStorage.setItem('hermes-home-setup', '1') } catch {}
+    try { localStorage.setItem('hermes-home-setup-v2', '1') } catch {}
   }
   let menusOpen = $state(false)
   let openedBot = $state('')
@@ -140,6 +142,10 @@
 
   function open(sid: string) {
     chat?.dispose()
+    const d = loadDraft(sid)
+    draft = d.text
+    atts = d.atts
+    attError = ''
     chat = new Chat(sid)
     chat.sync()
     views.open(sid).catch(() => {})
@@ -240,6 +246,8 @@
     if (!(await dialog.confirm(`¿Eliminar el chat "${title}"? No se puede deshacer.`))) return
     try {
       await projects.removeChat(sid)
+      cacheDel(sid)
+      saveDraft(sid, '', [])
       if (chat?.sid === sid) {
         chat.dispose()
         chat = null
@@ -256,8 +264,7 @@
       await projects.load()
       open(sid)
       pending = { project: id, session_id: sid }
-      chat?.send(hello)
-      return true
+      return (await chat?.send(hello)) !== false
     } catch (e: any) {
       dialog.alert(`No se pudo iniciar el setup: ${e?.message ?? e}`)
       await newChat()
@@ -272,7 +279,7 @@
 
   function send(e?: Event) {
     e?.preventDefault()
-    if (!chat || !draft.trim() || uploading) return
+    if (!chat || (!draft.trim() && !atts.length) || uploading) return
     // En el chat principal y en los Bot Chat /new y /reset compactan: contexto nuevo, misma conversación.
     if ((chat.sid === mainSid || bots.sids.has(chat.sid)) && /^\/(new|reset)\s*$/i.test(draft)) {
       const c = chat
@@ -290,22 +297,30 @@
     attError = ''
   }
 
-  // Archivos e imágenes: se suben a <proyecto>/dump/<dispositivo>/ y en el texto queda [img 1]; al enviar, el mensaje
-  // lleva `img1: /ruta` para que el agente sepa dónde mirar.
-  function insertAtCaret(t: string) {
-    const i = ta?.selectionStart ?? draft.length
-    const j = ta?.selectionEnd ?? i
-    draft = draft.slice(0, i) + t + draft.slice(j)
-    queueMicrotask(() => {
-      ta?.focus()
-      ta?.setSelectionRange(i + t.length, i + t.length)
-    })
-  }
-
+  // Archivos e imágenes: se suben a <proyecto>/dump/<dispositivo>/ y quedan como chips (el texto no se toca); al enviar,
+  // el mensaje lleva `img1: /ruta` por cada adjunto para que el agente sepa dónde mirar.
   function dropAtt(a: Attachment) {
     atts = atts.filter((x) => x !== a)
-    draft = draft.replaceAll(token(a), '')
   }
+
+  // Editor de imagen: la versión editada reemplaza al adjunto original (se vuelve a subir).
+  let editing = $state<{ a: Attachment; src: string } | null>(null)
+  async function editAtt(a: Attachment) {
+    const src = a.thumb ?? (a.path ? await blobUrl(a.path) : '')
+    if (src) editing = { a, src }
+  }
+  function saveEdit(png: Blob) {
+    if (!editing) return
+    const { a } = editing
+    editing = null
+    dropAtt(a)
+    addFiles([new File([png], a.name.replace(/\.\w+$/, '') + '.png', { type: 'image/png' })])
+  }
+
+  // Borrador por chat: se restaura al abrir el chat y se guarda en cada cambio.
+  $effect(() => {
+    if (chat) saveDraft(chat.sid, draft, atts)
+  })
 
   async function addFiles(files: File[]) {
     const project = projects.activeId
@@ -313,9 +328,8 @@
     attError = ''
     for (const f of files) {
       const kind = f.type.startsWith('image/') ? 'img' : 'file'
-      atts.push({ n: nextN(atts, kind), kind, name: f.name === 'image.png' ? 'pegado.png' : f.name || 'archivo', path: '' })
+      atts.push({ n: nextN(atts, kind), kind, name: f.name === 'image.png' ? 'pegado.png' : f.name || 'archivo', path: '', thumb: kind === 'img' ? URL.createObjectURL(f) : undefined })
       const a = atts[atts.length - 1]
-      insertAtCaret(token(a) + ' ')
       try {
         a.path = await upload(project, new File([f], a.name, { type: f.type }))
       } catch (e: any) {
@@ -473,6 +487,8 @@
         </button>
       {/if}
 
+      <Region slot="top" />
+
       {#if variants.length}
         <section class="variants" aria-label="Variantes de estética">
           {#each variants as v, i (i)}
@@ -498,7 +514,15 @@
             {#if view && !full}<section class="viewpane inline" aria-label={view.name}>{@render viewBody()}</section>{/if}
             {#each chat.items as it, i (i)}
               {#if it.kind === 'user'}
-                <div class="msg user">{it.text}</div>
+                {@const u = splitAtts(it.text)}
+                <div class="msg user">
+                  {#if u.text}{u.text}{/if}
+                  {#each u.atts as f}
+                    {#if f.kind === 'img'}
+                      {#await blobUrl(f.path) then src}<img class="att-img" {src} alt={f.path.split('/').pop()} />{:catch}<code>{f.path.split('/').pop()}</code>{/await}
+                    {:else}<code class="att-file">{f.path.split('/').pop()}</code>{/if}
+                  {/each}
+                </div>
               {:else if it.kind === 'assistant'}
                 <div class="msg assistant md" class:streaming={it.streaming}>{@html it.html}</div>
               {:else if it.kind === 'tool'}
@@ -538,6 +562,7 @@
         {#if full && view?.chat === 'button' && !chatOpen && lastReply}
           <div class="last-reply md">{@html lastReply}</div>
         {/if}
+        <Region slot="bottom" />
         <form class="composer" onsubmit={send}>
           <div class="box" role="group" ondragover={(e) => e.preventDefault()} ondrop={drop}>
             <input type="file" multiple hidden bind:this={picker} onchange={picked} />
@@ -545,14 +570,19 @@
             <div class="actions">
               <button type="button" class="icon-btn" onclick={() => picker?.click()} title="Adjuntar archivos" aria-label="Adjuntar archivos">{@render icon('M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14 7')}</button>
               {#if chat.running}<button type="button" class="ghost" onclick={() => chat?.interrupt()}>Parar</button>{/if}
-              <button class="primary send" disabled={!hub.ready || !draft.trim() || uploading} aria-label="Enviar" title="Enviar">{@render icon('M12 19V5M6 11l6-6 6 6')}</button>
+              <button class="primary send" disabled={!hub.ready || (!draft.trim() && !atts.length) || uploading} aria-label="Enviar" title="Enviar">{@render icon('M12 19V5M6 11l6-6 6 6')}</button>
             </div>
           </div>
           {#if atts.length}
             <ul class="chips" aria-label="Adjuntos">
               {#each atts as a (a)}
                 <li class:pending={!a.path} title={a.path || 'subiendo…'}>
-                  <code>{token(a)}</code> {a.name}
+                  {#if a.kind === 'img'}
+                    {#if a.thumb}<img class="thumb" src={a.thumb} alt="" />
+                    {:else if a.path}{#await blobUrl(a.path) then src}<img class="thumb" {src} alt="" />{/await}{/if}
+                  {/if}
+                  <span class="nm">{a.name}</span>
+                  {#if a.kind === 'img'}<button type="button" aria-label={`Editar ${a.name}`} title="Editar" onclick={() => editAtt(a)}>✎</button>{/if}
                   <button type="button" aria-label={`Quitar ${a.name}`} onclick={() => dropAtt(a)}>×</button>
                 </li>
               {/each}
@@ -588,7 +618,6 @@
         <div><dt>Chats</dt><dd>{projects.active?.sessionCount ?? 0}</dd></div>
         {#if projects.active?.totalCostUsd}<div><dt>Costo</dt><dd>${projects.active.totalCostUsd.toFixed(2)}</dd></div>{/if}
       </dl>
-      <button onclick={() => (wbOpen = true)}>Pizarra</button>
       <CommonsAsks />
       {#if workspace.shot}
         <img class="ws-shot" src={workspace.shot.src} alt="Captura del workspace" />
@@ -622,13 +651,6 @@
   </div>
 {/if}
 
-{#if wbOpen && projects.activeId}
-  <div class="wb-ov">
-    <button class="ghost" onclick={() => (wbOpen = false)}>Cerrar pizarra</button>
-    {#key projects.activeId}<Whiteboard project={projects.activeId} />{/key}
-  </div>
-{/if}
-
 {#if dialog.msg}
   <div class="dlg-bg" role="presentation">
     <div class="dlg" role="alertdialog" aria-modal="true">
@@ -641,9 +663,22 @@
   </div>
 {/if}
 
+{#if editing}
+  <div class="img-ed"><ImageEditor src={editing.src} onsave={saveEdit} oncancel={() => (editing = null)} /></div>
+{/if}
+
 <style>
-  .wb-ov { position: fixed; inset: 0; z-index: 90; background: var(--bg, #111); display: flex; flex-direction: column; }
-  .wb-ov > :global(.wb) { flex: 1; min-height: 0; }
+  .img-ed { position: fixed; inset: 0; z-index: 90; background: var(--bg, #111); }
+  .thumb { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; flex: none; }
+  .chips li { align-items: center; padding-left: 4px; }
+  .chips .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
+  .att-img { display: block; max-width: min(100%, 320px); max-height: 240px; border-radius: 6px; margin-top: 6px; }
+  .att-file { display: block; margin-top: 4px; }
+  .thread :global(.col) { padding-bottom: 48px; }
+  .composer .box :global(.icon-btn), .top :global(.icon-btn) { width: 30px; height: 30px; padding: 0; justify-content: center; align-items: center; }
+  .box .actions { align-self: flex-end; align-items: center; height: calc(2.4em + 2px); padding: 0; }
+  .box .actions :global(.ic), .top :global(.ic) { width: 16px; height: 16px; display: block; }
+  .box .actions :global(.send) { width: 30px; height: 30px; }
   .dlg-bg { position: fixed; inset: 0; background: #0008; display: grid; place-items: center; z-index: 100; }
   .dlg { background: var(--surface, #222); color: inherit; padding: 1rem 1.25rem; border-radius: 10px; max-width: min(28rem, 90vw); }
   .dlg div { display: flex; gap: .5rem; justify-content: flex-end; }

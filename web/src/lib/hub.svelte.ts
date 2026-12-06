@@ -13,12 +13,23 @@ type Listener = (f: Frame) => void
 
 const TOKEN_KEY = 'hermes-hub-token'
 
+// Puente nativo de Android (SharedPreferences): sobrevive a lo que pierda el WebView. En escritorio y navegador: localStorage + cookie de respaldo.
+type Native = { get(k: string): string; set(k: string, v: string): void }
+const native = (): Native | undefined => (globalThis as { HermesNative?: Native }).HermesNative
+const COOKIE = new RegExp(`(?:^|; )${TOKEN_KEY}=([^;]*)`)
+
 function readToken(): string {
-  try {
-    return localStorage.getItem(TOKEN_KEY) ?? ''
-  } catch {
-    return ''
-  }
+  let t = ''
+  try { t = native()?.get(TOKEN_KEY) ?? '' } catch {}
+  try { t ||= localStorage.getItem(TOKEN_KEY) ?? '' } catch {}
+  try { t ||= decodeURIComponent(document.cookie.match(COOKIE)?.[1] ?? '') } catch {}
+  return t
+}
+
+function writeToken(t: string) {
+  try { native()?.set(TOKEN_KEY, t) } catch {}
+  try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY) } catch {}
+  try { document.cookie = `${TOKEN_KEY}=${encodeURIComponent(t)}; max-age=${t ? 31536000 : 0}; path=/; SameSite=Strict` } catch {}
 }
 
 /** Token de emparejamiento en `#token=…` (QR de `hub pair`), o ''. */
@@ -54,9 +65,7 @@ class Hub {
 
   login(token: string) {
     this.token = token.trim()
-    try {
-      localStorage.setItem(TOKEN_KEY, this.token)
-    } catch {}
+    writeToken(this.token)
     this.connect()
   }
 
@@ -77,9 +86,11 @@ class Hub {
     this.closing = true
     this.ws?.close()
     this.token = ''
-    try {
-      localStorage.removeItem(TOKEN_KEY)
-    } catch {}
+    writeToken('')
+  }
+
+  resetRetry() {
+    this.retry = 0
   }
 
   connect() {
@@ -145,3 +156,15 @@ class Hub {
 }
 
 export const hub = new Hub()
+
+// Al volver a la app o recuperar red, reconectar ya en vez de esperar el retardo creciente.
+if (typeof window !== 'undefined') {
+  const wake = () => {
+    if (document.visibilityState !== 'hidden' && hub.token && hub.socket === 'off') {
+      hub.resetRetry()
+      hub.connect()
+    }
+  }
+  window.addEventListener('online', wake)
+  document.addEventListener('visibilitychange', wake)
+}

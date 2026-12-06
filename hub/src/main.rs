@@ -262,6 +262,7 @@ fn hub_method(state: &Path, m: &str, p: &Value) -> Result<Value> {
     let s = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("");
     match m {
         "project.register" => ui::register(state, s("project"), s("path")),
+        "project.mark" => ui::mark(s("project"), s("path"), &std::env::var("USER").unwrap_or_default()),
         "wb.get" => wb::get(state, s("project")),
         "wb.set" => wb::set(state, s("project"), p.get("doc").unwrap_or(&Value::Null)),
         "commons.members" => Ok(commons::members(state)),
@@ -283,8 +284,10 @@ fn hub_method(state: &Path, m: &str, p: &Value) -> Result<Value> {
         "widget.store.set" => ui::store_set(state, s("project"), s("id"), s("key"), p.get("value").cloned().unwrap_or(Value::Null)),
         "preview.get" => preview_get(s("file")),
         "chattype.list" => {
-            if views::type_get(state, "", views::DASH_ID).is_err() {
-                views::type_save(state, ui::GLOBAL, &views::dashboard_type())?; // visible desde el primer uso
+            for (id, ty) in [(views::DASH_ID, views::dashboard_type()), (views::WB_ID, views::pizarra_type())] {
+                if views::type_get(state, "", id).is_err() {
+                    views::type_save(state, ui::GLOBAL, &ty)?; // visible desde el primer uso
+                }
             }
             views::type_list(state, s("project"))
         }
@@ -328,7 +331,7 @@ fn preview_get(file: &str) -> Result<Value> {
 async fn chat_create(app: &App, p: &Value) -> Result<Value> {
     let s = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("");
     let project = s("project");
-    for (id, ty) in [(views::SETUP_ID, views::setup_type()), (views::DASH_ID, views::dashboard_type()), (views::PRINCIPAL_ID, views::principal_type())] {
+    for (id, ty) in [(views::SETUP_ID, views::setup_type()), (views::DASH_ID, views::dashboard_type()), (views::WB_ID, views::pizarra_type()), (views::PRINCIPAL_ID, views::principal_type())] {
         if s("type") == id && views::type_get(&app.state, project, id).is_err() {
             views::type_save(&app.state, ui::GLOBAL, &ty)?; // tipo integrado, se reescribe siempre: el prompt vive en el binario
         }

@@ -1,6 +1,8 @@
 // Estado de un chat abierto: hilo, streaming, razonamiento, herramientas, aprobaciones y replay tras reconexión.
+import { uuid } from './uuid'
 import { hub, type Frame } from './hub.svelte'
 import { md, StreamRenderer } from './markdown'
+import { cacheGet, cachePut } from './cache'
 
 export type Item =
   | { kind: 'user'; text: string }
@@ -44,11 +46,28 @@ export class Chat {
 
   constructor(public sid: string) {
     this.off = hub.on((f) => this.onFrame(f))
+    // Pinta ya lo último que se vio de este chat; sync() lo reconcilia con el Hub (session.resume no admite «desde»: reemplaza).
+    cacheGet<Item>(sid).then((c) => {
+      if (c.length && this.loading && !this.items.length) {
+        this.items = c
+        this.loading = false
+      }
+    })
+  }
+
+  private cacheTimer: ReturnType<typeof setTimeout> | null = null
+  private saveCache() {
+    if (this.cacheTimer) clearTimeout(this.cacheTimer)
+    this.cacheTimer = setTimeout(() => {
+      this.cacheTimer = null
+      cachePut(this.sid, this.items.filter((i) => (i.kind === 'user' || i.kind === 'assistant') && !(i.kind === 'assistant' && i.streaming)))
+    }, 500)
   }
 
   dispose() {
     this.off()
     if (this.paintTimer) clearTimeout(this.paintTimer)
+    if (this.cacheTimer) clearTimeout(this.cacheTimer)
   }
 
   /** Abre la sesión (o resincroniza tras reconectar). Idempotente por época de conexión. */
@@ -88,6 +107,7 @@ export class Chat {
       this.error = e.message
     } finally {
       this.loading = false
+      this.saveCache()
     }
   }
 
@@ -127,7 +147,7 @@ export class Chat {
   async setEffort(effort: string) {
     const s: any = await hub.call('session.resume', { session_id: this.sid, source: 'gui' })
     await (hub.call as any)('session.mutate', {
-      session_id: this.sid, operation: 'reasoning', request_id: crypto.randomUUID(),
+      session_id: this.sid, operation: 'reasoning', request_id: uuid(),
       expected_revision: s.revision, expected_generation: s.execution_generation, payload: { effort }
     })
     this.effort = effort
@@ -165,6 +185,7 @@ export class Chat {
         }
         this.cur = null
         this.running = false
+        this.saveCache()
         this.reasoning = ''
         this.status = ''
         if (p.usage) this.usage = p.usage
@@ -190,7 +211,7 @@ export class Chat {
         break
       case 'tool.complete': {
         const id = p.tool_id ?? p.id
-        const t = [...this.items].reverse().find((i) => i.kind === 'tool' && (!id || i.id === id) && !i.done)
+        const t = this.items.findLast((i) => i.kind === 'tool' && (!id || i.id === id) && !i.done)
         if (t && t.kind === 'tool') {
           t.done = true
           t.error = !!p.error
@@ -234,18 +255,20 @@ export class Chat {
     }, 33)
   }
 
-  async send(text: string) {
+  async send(text: string): Promise<boolean> {
     const t = text.trim()
-    if (!t) return
+    if (!t) return false
     this.items.push({ kind: 'user', text: t })
     this.running = true
     this.error = ''
     try {
       // Si hay un turno en curso, el gateway lo encola.
-      await hub.call('prompt.submit', { session_id: this.sid, text: t, submission_id: crypto.randomUUID() })
+      await hub.call('prompt.submit', { session_id: this.sid, text: t, submission_id: uuid() })
+      return true
     } catch (e: any) {
       this.running = false
       this.items.push({ kind: 'note', text: '⚠ ' + e.message })
+      return false
     }
   }
 

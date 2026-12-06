@@ -127,3 +127,33 @@ export function bench(n: number, paint: (b: Board) => void): { n: number; buildM
   paint(b)
   return { n, buildMs: t1 - t0, paintMs: performance.now() - t1 }
 }
+
+/** Dibuja un elemento en un contexto 2D (exportar a PNG en el editor de imágenes). */
+export function drawEl(c: Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'stroke' | 'fill' | 'rect' | 'ellipse' | 'fillText' | 'save' | 'restore'> & Record<string, any>, e: El) {
+  c.save()
+  c.strokeStyle = e.strokeColor
+  c.fillStyle = e.backgroundColor
+  c.lineWidth = e.strokeWidth
+  c.lineCap = c.lineJoin = 'round'
+  c.beginPath()
+  if (e.type === 'rectangle') c.rect(Math.min(e.x, e.x + e.width), Math.min(e.y, e.y + e.height), Math.abs(e.width), Math.abs(e.height))
+  else if (e.type === 'ellipse') c.ellipse(e.x + e.width / 2, e.y + e.height / 2, Math.abs(e.width / 2), Math.abs(e.height / 2), 0, 0, Math.PI * 2)
+  else if (e.type === 'text') {
+    c.fillStyle = e.strokeColor
+    c.font = '16px system-ui, sans-serif'
+    c.fillText(e.text ?? '', e.x, e.y + 16)
+    return c.restore()
+  } else {
+    const p = e.points ?? []
+    p.forEach(([px, py], i) => (i ? c.lineTo(e.x + px, e.y + py) : c.moveTo(e.x + px, e.y + py)))
+    if (e.type === 'arrow' && p.length > 1) {
+      const [a, b] = [p.at(-2)!, p.at(-1)!]
+      const t = Math.atan2(b[1] - a[1], b[0] - a[0])
+      for (const s of [-0.5, 0.5]) (c.moveTo(e.x + b[0], e.y + b[1]), c.lineTo(e.x + b[0] - 12 * Math.cos(t + s), e.y + b[1] - 12 * Math.sin(t + s)))
+    }
+    return (c.stroke(), c.restore())
+  }
+  if (e.backgroundColor !== 'transparent') c.fill()
+  c.stroke()
+  c.restore()
+}

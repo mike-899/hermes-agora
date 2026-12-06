@@ -3,7 +3,36 @@
 const KEY = /^--[a-z0-9-]{1,60}$/i
 const BAD = /[{};<]/
 
-export function themeCss(tokens: Record<string, string>, sel = 'div.app'): string {
+const URL_OK = /^(data:image\/(png|jpeg|webp|gif)|\/(?!\/))/i
+
+/** Misma regla que ui::css_check del Hub: sin imports/scripts/recursos externos y llaves balanceadas. '' si no pasa. */
+export function safeCss(css: unknown): string {
+  if (typeof css !== 'string' || css.length > 32768) return ''
+  if (/@import|@charset|@font-face|expression\(|javascript:|-moz-binding|behavior:|<|\\|\/\*|image-set\(|src\(/i.test(css.replace(/\s+/g, ''))) return ''
+  for (const m of css.replace(/\s+/g, '').matchAll(/url\(["']?/gi)) if (!URL_OK.test(css.replace(/\s+/g, '').slice(m.index! + m[0].length))) return ''
+  let d = 0
+  for (const c of css) if ((d += c === '{' ? 1 : c === '}' ? -1 : 0) < 0) return ''
+  return d ? '' : css
+}
+
+/** Extras `$css/$layout/$bg` del tema (project_set_style) → CSS. El css del proyecto va anidado bajo `sel`, así no escapa de la app. */
+function extrasCss(t: Record<string, any>, sel: string): string {
+  const out: string[] = []
+  const l = t.$layout ?? {}
+  if (l.left === false) out.push(`${sel} aside.left{display:none}`)
+  if (l.right === false) out.push(`${sel} aside.right{display:none}`)
+  if (l.header === false) out.push(`${sel} header{display:none}`)
+  const img = t.$bg?.image
+  if (typeof img === 'string' && safeCss(`a{background:url(${img})}`) && !/["')\\\s]/.test(img)) {
+    const size = ['cover', 'contain', 'auto'].includes(t.$bg.size) ? t.$bg.size : 'cover'
+    out.push(`${sel}{background-image:url("${img}");background-size:${size};background-position:center${t.$bg.fixed ? ';background-attachment:fixed' : ''}}`)
+  }
+  const css = safeCss(t.$css)
+  if (css) out.push(`${sel}{${css}}`)
+  return out.join('')
+}
+
+export function themeCss(tokens: Record<string, any>, sel = 'div.app'): string {
   const base: string[] = []
   const dark: string[] = []
   for (const [k, v] of Object.entries(tokens)) {
@@ -11,7 +40,7 @@ export function themeCss(tokens: Record<string, string>, sel = 'div.app'): strin
     const m = k.match(/^--dark-(.+)$/)
     ;(m ? dark : base).push(`${m ? '--' + m[1] : k}:${v}`)
   }
-  return `${sel}{${base.join(';')}}` + (dark.length ? `@media (prefers-color-scheme:dark){${sel}{${dark.join(';')}}}` : '')
+  return `${sel}{${base.join(';')}}` + (dark.length ? `@media (prefers-color-scheme:dark){${sel}{${dark.join(';')}}}` : '') + extrasCss(tokens, sel)
 }
 
 export type Scheme = 'auto' | 'light' | 'dark'

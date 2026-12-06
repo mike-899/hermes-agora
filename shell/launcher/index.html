@@ -23,13 +23,19 @@
   <input id="url" type="url" placeholder="http://100.x.y.z:7001" required autocomplete="off" autofocus>
   <p class="err" id="err"></p>
   <button>Conectar</button>
+  <button type="button" id="scan" hidden>Escanear QR de emparejamiento</button>
 </form>
 <script>
   // La interfaz es la misma que la del navegador: este shell solo recuerda la dirección del Hub y navega a ella.
   const KEY = 'hermes-hub-url'
-  const get = () => { try { return localStorage.getItem(KEY) } catch { return null } }
+  // Android: HermesNative (SharedPreferences + escáner de QR). Escritorio: solo localStorage y pegar el enlace.
+  const nat = window.HermesNative
+  const get = () => { try { return (nat && nat.get(KEY)) || localStorage.getItem(KEY) } catch { return null } }
   const err = (m) => (document.getElementById('err').textContent = m)
-  const go = (u) => { try { localStorage.setItem(KEY, new URL(u).origin) } catch {} ; location.href = u }
+  const go = (u) => { try { const o = new URL(u).origin; localStorage.setItem(KEY, o); nat && nat.set(KEY, o) } catch {} ; location.href = u }
+  // El QR de `hub pair` es http://host:puerto/#token=…; la web del Hub toma el token del fragmento.
+  window.onScan = (u) => { try { if (!/^https?:$/.test(new URL(u).protocol)) throw 0; go(u) } catch { err('El QR no es un enlace de Hub') } }
+  if (nat && nat.scan) { const b = document.getElementById('scan'); b.hidden = false; b.onclick = () => nat.scan() }
   const forced = new URLSearchParams(location.search).has('cambiar')
   const saved = get()
   if (saved && !forced) location.replace(saved)

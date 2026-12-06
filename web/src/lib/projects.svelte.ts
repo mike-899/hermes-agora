@@ -1,4 +1,5 @@
 // Árbol de proyectos y chats (projects.tree del gateway) + tema por proyecto (hub.theme.*).
+import { uuid } from './uuid'
 import { hub } from './hub.svelte'
 import { models } from './models.svelte'
 import type { ProjectTreeNode, ProjectTreeSession } from './gateway-types'
@@ -48,10 +49,16 @@ class Projects {
 
   async create(name: string, folder?: string): Promise<string | undefined> {
     const r: any = await hub.call('projects.create', { name, folders: folder ? [folder] : undefined })
+    await this.mark(r?.project, folder)
     await this.load()
     const id = r?.project?.id ?? r?.id
     if (id) await this.select(id)
     return id
+  }
+
+  /** Marcador `.agora/project.yaml` (admin y miembros para Plugin-Agora): el Hub lo escribe a nombre de su persona. */
+  private async mark(info: { slug?: string } | undefined, path?: string) {
+    if (info?.slug && path) await hub.call('hub.project.mark', { project: info.slug, path }).catch(() => {})
   }
 
   async setTheme(tokens: Record<string, string>) {
@@ -66,7 +73,8 @@ class Projects {
     if (p.path) return p.path
     const path = prompt(`"${p.label}" no tiene carpeta y sus chats irían a Home. Ruta en el servidor:`)?.trim()
     if (!path) throw new Error('El proyecto necesita una carpeta')
-    await hub.call('projects.add_folder', { id: p.id, path, is_primary: true })
+    const r: any = await hub.call('projects.add_folder', { id: p.id, path, is_primary: true })
+    await this.mark(r?.project, path)
     await this.load()
     return this.active?.path ?? path
   }
@@ -89,7 +97,7 @@ class Projects {
     const cwd = await this.requirePath()
     const r: any = await hub.call('session.create', {
       source: 'gui',
-      title: `Chat ${new Date().toLocaleString()} · ${crypto.randomUUID().slice(0, 4)}`,
+      title: `Chat ${new Date().toLocaleString()} · ${uuid().slice(0, 4)}`,
       cwd,
       cwd_explicit: true,
       ...models.pick

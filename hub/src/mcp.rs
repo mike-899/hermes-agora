@@ -49,6 +49,11 @@ fn rate_ok(log: &mut VecDeque<(Instant, String)>, sid: &str, now: Instant) -> bo
     true
 }
 
+/// Pizarra de un chat Pizarra (`view`, su view id) o del proyecto.
+fn board(a: &Value) -> Result<&str> {
+    arg(a, "view").or_else(|_| arg(a, "project"))
+}
+
 const PROTOCOL: &str = "2025-06-18";
 
 fn tools() -> Value {
@@ -60,6 +65,9 @@ fn tools() -> Value {
         {"name": "project_set_theme",
          "description": "Cambia la estética del proyecto con variables CSS (--bg --surface --surface-2 --fg --muted --line --accent --accent-fg --accent-soft --user-bg --code-bg --danger --ok --warn --font-sans --font-display --font-mono --text-size --radius --radius-sm --radius-lg --shadow --border-w --cut). Forma: --radius* (0px cuadrado, 4px suave, 14px+ redondeado), --border-w (1px fino, 3-4px grueso), --cut (chaflán: 8-14px con radios 0 y --shadow:none). Fuentes: valores de font-family con pilas del sistema (serif: Georgia, 'Iowan Old Style', serif; mono; humanista: Optima, Candara, 'Segoe UI'; geométrica: 'Century Gothic', Avenir, system-ui). Por defecto conserva los tokens que no mandás (merge).",
          "inputSchema": s(json!({"project": project, "tokens": {"type": "object", "additionalProperties": {"type": "string"}}, "merge": {"type": "boolean", "default": true}}), &["project", "tokens"])},
+        {"name": "project_set_style",
+         "description": "Personaliza la página del proyecto más allá de los tokens (complementa project_set_theme). css: hoja CSS que vale solo en este proyecto (se anida bajo la app: escribí selectores como `.msg.user { … }`, `header { … }`; sin @import/@font-face/<; url() solo con data:image/(png|jpeg|webp|gif) o rutas del Hub /…). layout: {left, right, header} booleanos (false oculta la barra izquierda, la derecha o la cabecera). bg: {image: \"url(...) válido sin el url()\", size: cover|contain|auto, fixed: bool} fondo de la página. regions: {top: [nodos], bottom: [nodos]} regiones con nodos de layout (widget, markdown, stack…) sobre y bajo la conversación. Cada clave se reemplaza entera; null la borra.",
+         "inputSchema": s(json!({"project": project, "css": {"type": ["string", "null"]}, "layout": {"type": ["object", "null"]}, "bg": {"type": ["object", "null"]}, "regions": {"type": ["object", "null"]}}), &["project"])},
         {"name": "widget_list",
          "description": "Lista los widgets guardados del proyecto y los globales (sin la plantilla). Buscá acá ANTES de crear uno nuevo: los widgets se reutilizan cambiando parámetros.",
          "inputSchema": s(json!({"project": project, "query": {"type": "string"}}), &["project"])},
@@ -75,13 +83,17 @@ fn tools() -> Value {
         {"name": "widget_delete", "description": "Borra un widget del proyecto (o global con project=_global).",
          "inputSchema": s(json!({"project": project, "id": {"type": "string"}}), &["project", "id"])},
         {"name": "wb_add_shape", "description": "Dibuja una forma en la pizarra del proyecto. type: rectangle|ellipse|line|arrow|freedraw; x,y,width,height en unidades de la pizarra (y crece hacia abajo); line/arrow/freedraw aceptan points [[dx,dy],…] relativos a x,y. color/fill: CSS.",
-         "inputSchema": s(json!({"project": project, "type": {"type": "string", "enum": ["rectangle", "ellipse", "line", "arrow", "freedraw"]}, "x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}, "color": {"type": "string"}, "fill": {"type": "string"}}), &["project", "type", "x", "y"])},
+         "inputSchema": s(json!({"view": {"type": "string", "description": "tu view id (chat Pizarra); alternativa a project"}, "project": project, "type": {"type": "string", "enum": ["rectangle", "ellipse", "line", "arrow", "freedraw"]}, "x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}, "color": {"type": "string"}, "fill": {"type": "string"}}), &["type", "x", "y"])},
         {"name": "wb_add_text", "description": "Escribe texto en la pizarra del proyecto, con su esquina superior izquierda en x,y.",
-         "inputSchema": s(json!({"project": project, "text": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "color": {"type": "string"}}), &["project", "text", "x", "y"])},
+         "inputSchema": s(json!({"view": {"type": "string", "description": "tu view id (chat Pizarra); alternativa a project"}, "project": project, "text": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "color": {"type": "string"}}), &["text", "x", "y"])},
         {"name": "wb_get", "description": "Devuelve la pizarra del proyecto (JSON Excalidraw simplificado).",
-         "inputSchema": s(json!({"project": project}), &["project"])},
+         "inputSchema": s(json!({"view": {"type": "string", "description": "tu view id (chat Pizarra); alternativa a project"}, "project": project}), &[])},
+        {"name": "wb_update", "description": "Modifica un elemento de la pizarra por id (x, y, width, height, points, text, strokeColor, backgroundColor…). Pasá view (tu vista) o project. Leé los ids con wb_get.",
+         "inputSchema": s(json!({"view": {"type": "string", "description": "tu view id (chat Pizarra); alternativa a project"}, "project": project, "id": {"type": "string"}, "patch": {"type": "object"}}), &["id", "patch"])},
+        {"name": "wb_delete", "description": "Borra elementos de la pizarra por id. Pasá view (tu vista) o project.",
+         "inputSchema": s(json!({"view": {"type": "string"}, "project": project, "ids": {"type": "array", "items": {"type": "string"}}}), &["ids"])},
         {"name": "wb_clear", "description": "Borra todo de la pizarra del proyecto.",
-         "inputSchema": s(json!({"project": project}), &["project"])},
+         "inputSchema": s(json!({"view": {"type": "string", "description": "tu view id (chat Pizarra); alternativa a project"}, "project": project}), &[])},
         {"name": "secrets_delete", "description": "Borra un archivo temporal de secretos (el que te pasó el widget `secrets`). Hacelo apenas lo uses; si no, se borra solo a los 10 minutos.",
          "inputSchema": s(json!({"file": {"type": "string"}}), &["file"])},
         {"name": "chats_list", "description": "Lista los chats del proyecto (id, título, último uso).",
@@ -201,6 +213,13 @@ pub async fn call(ctx: &Ctx<'_>, name: &str, a: &Value) -> Result<Value> {
             notify("hub.theme.changed", json!({"project": p}));
             Ok(v)
         }
+        "project_set_style" => {
+            let p = arg(a, "project")?;
+            let patch: serde_json::Map<String, Value> = a.as_object().into_iter().flatten().filter(|(k, _)| k.as_str() != "project").map(|(k, v)| (k.clone(), v.clone())).collect();
+            let v = ui::style_set(st, p, &patch)?;
+            notify("hub.theme.changed", json!({"project": p}));
+            Ok(v)
+        }
         "widget_list" => ui::widget_list(st, arg(a, "project")?, a.get("query").and_then(Value::as_str).unwrap_or("")),
         "widget_get" => ui::widget_get(st, arg(a, "project")?, arg(a, "id")?),
         "widget_save" => {
@@ -218,9 +237,11 @@ pub async fn call(ctx: &Ctx<'_>, name: &str, a: &Value) -> Result<Value> {
         }
         "chats_ask_private" => crate::commons::ask_request(st, actor(ctx, a)?, arg(a, "owner")?, a["chat_id"].as_str().unwrap_or(""), arg(a, "question")?),
         "chats_ask_private_result" => crate::commons::ask_result(st, actor(ctx, a)?, arg(a, "request_id")?),
-        "wb_add_shape" | "wb_add_text" | "wb_clear" => {
-            let p = arg(a, "project")?;
+        "wb_add_shape" | "wb_add_text" | "wb_clear" | "wb_update" | "wb_delete" => {
+            let p = board(a)?;
             let r = match name {
+                "wb_update" => crate::wb::update(st, p, arg(a, "id")?, a.get("patch").unwrap_or(&Value::Null))?,
+                "wb_delete" => crate::wb::delete(st, p, &a["ids"].as_array().context("faltan ids")?.iter().filter_map(Value::as_str).collect::<Vec<_>>())?,
                 "wb_add_shape" => crate::wb::add_shape(st, p, a)?,
                 "wb_add_text" => crate::wb::add_text(st, p, a)?,
                 _ => crate::wb::set(st, p, &json!({"type": "excalidraw", "version": 2, "elements": []}))?,
@@ -228,7 +249,7 @@ pub async fn call(ctx: &Ctx<'_>, name: &str, a: &Value) -> Result<Value> {
             notify("hub.wb.changed", json!({"project": p}));
             Ok(r)
         }
-        "wb_get" => crate::wb::get(st, arg(a, "project")?),
+        "wb_get" => crate::wb::get(st, board(a)?),
         "secrets_delete" => files::secrets_delete(st, arg(a, "file")?),
         "chats_list" => {
             let p = arg(a, "project")?;

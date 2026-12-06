@@ -35,3 +35,17 @@ describe('pizarra', () => {
     expect(b.redo()).toBe(false)
   })
 })
+
+describe('drawEl (exportar a canvas)', () => {
+  it('dibuja cada tipo sin fallar y traza la flecha', async () => {
+    const { drawEl, Board } = await import('./wb')
+    const calls: string[] = []
+    const c: any = new Proxy({}, { get: (_, k: string) => (['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'stroke', 'fill', 'rect', 'ellipse', 'fillText'].includes(k) ? () => calls.push(k) : undefined), set: () => true })
+    const b = new Board()
+    b.addShape('rectangle', 0, 0, 5, 5); b.addShape('ellipse', 0, 0, 5, 5); b.addText('x', 0, 0)
+    b.add({ type: 'arrow', x: 0, y: 0, width: 9, height: 9, points: [[0, 0], [9, 9]] })
+    b.elements.forEach((e) => drawEl(c, e))
+    expect(calls.filter((k) => k === 'lineTo').length).toBe(3)
+    expect(calls).toContain('fillText')
+  })
+})

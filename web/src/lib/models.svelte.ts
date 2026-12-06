@@ -1,4 +1,5 @@
 // Modelo elegido en la página: se usa para los chats nuevos y se puede cambiar en el chat abierto.
+import { uuid } from './uuid'
 import { hub } from './hub.svelte'
 
 export type Pick = { model: string; provider: string }
@@ -32,7 +33,7 @@ class Models {
     const s: any = await hub.call('session.resume', { session_id: sid, source: 'gui' })
     // session.mutate no está en los tipos generados (el esquema no lo publica).
     await (hub.call as any)('session.mutate', {
-      session_id: sid, operation: 'model', request_id: crypto.randomUUID(),
+      session_id: sid, operation: 'model', request_id: uuid(),
       expected_revision: s.revision, expected_generation: s.execution_generation, payload: p
     })
   }

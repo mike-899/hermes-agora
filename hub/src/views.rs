@@ -319,6 +319,15 @@ pub fn setup_pending(state: &Path) -> Value {
 }
 pub const PRINCIPAL_ID: &str = "principal";
 pub const DASH_ID: &str = "dashboard";
+pub const WB_ID: &str = "pizarra";
+
+/// Tipo integrado: pizarra. La vista es una pizarra propia de este chat (clave = su view id); el agente la lee y edita con wb_*.
+pub fn pizarra_type() -> Value {
+    json!({"id": WB_ID, "name": "Pizarra", "chat": "button",
+        "description": "Pizarra donde el agente dibuja y edita junto con vos.",
+        "layout": {"type": "whiteboard"}, "initial_state": {},
+        "prompt": "Sos una pizarra: tu pantalla es el lienzo que ve el usuario (coordenadas: y crece hacia abajo). Usá las herramientas wb_* de hermes-ui pasando view=<tu view id> (no project): wb_get (leé la pizarra, incluidos los dibujos del usuario, antes de modificar), wb_add_shape, wb_add_text, wb_update (mover/recolorear por id), wb_delete, wb_clear. Dibujá prolijo y alineado, con texto legible. Después de dibujar respondé en una o dos frases, sin repetir lo dibujado."})
+}
 
 /// Tipo integrado: dashboard (PLAN §5). Pantalla completa con el chat plegable; el agente arma paneles con view_set_layout y los llena con view_patch.
 pub fn dashboard_type() -> Value {

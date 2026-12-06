@@ -3,6 +3,8 @@
   import { md } from '$lib/markdown'
   import { resolve, text, nodes, type Node } from './bind'
   import Self from './ViewNode.svelte'
+  import Whiteboard from '$lib/wb/Whiteboard.svelte'
+  import { views } from './views.svelte'
 
   let { node, state: data, item = undefined }: { node: Node; state: unknown; item?: unknown } = $props()
 
@@ -39,6 +41,8 @@
 {:else if n.type === 'widget'}
   {@const spec = JSON.stringify({ id: n.widget, params: n.params ?? {} })}
   {#key spec}<div class="hw-widget" data-spec={spec}></div>{/key}
+{:else if n.type === 'whiteboard'}
+  {#if views.current}{#key views.current.view_id}<div class="v-wb"><Whiteboard project={views.current.view_id} /></div>{/key}{/if}
 {:else if n.type === 'markdown'}
   <div class="v-md md">{@html md.render(text(n.text))}</div>
 {:else if n.type === 'heading'}
@@ -65,3 +69,10 @@
 {:else}
   <div class="v-unknown">Nodo desconocido: {text(n.type)}</div>
 {/if}
+
+<style>
+  .v-wb { height: 72vh; min-height: 360px; display: flex; flex-direction: column; }
+  .v-wb > :global(.wb) { flex: 1; min-height: 0; }
+  .v-wb { height: min(100%, 80vh); min-height: 420px; display: flex; flex-direction: column; flex: 1; }
+  .v-wb > :global(.wb) { flex: 1; min-height: 0; }
+</style>

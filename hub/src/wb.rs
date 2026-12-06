@@ -78,6 +78,29 @@ pub fn add_text(state: &Path, project: &str, a: &Value) -> Result<Value> {
     push(state, project, el)
 }
 
+/// wb.update: pisa campos de un elemento por id (id y type no se tocan).
+pub fn update(state: &Path, project: &str, id: &str, patch: &Value) -> Result<Value> {
+    let mut d = get(state, project)?;
+    let el = d["elements"].as_array_mut().context("pizarra corrupta")?.iter_mut().find(|e| e["id"] == id).with_context(|| format!("no existe el elemento '{id}'"))?;
+    for (k, v) in patch.as_object().context("patch debe ser un objeto")? {
+        if !matches!(k.as_str(), "id" | "type") {
+            el[k] = v.clone();
+        }
+    }
+    set(state, project, &d)
+}
+
+/// wb.delete: borra elementos por id.
+pub fn delete(state: &Path, project: &str, ids: &[&str]) -> Result<Value> {
+    let mut d = get(state, project)?;
+    let els = d["elements"].as_array_mut().context("pizarra corrupta")?;
+    let n = els.len();
+    els.retain(|e| !e["id"].as_str().is_some_and(|i| ids.contains(&i)));
+    let removed = n - els.len();
+    set(state, project, &d)?;
+    Ok(json!({"deleted": removed}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,6 +113,12 @@ mod tests {
         assert!(add_shape(&d, "p", &json!({"type": "mal"})).is_err());
         assert!(add_shape(&d, "../x", &json!({"type": "line"})).is_err());
         assert_eq!(get(&d, "p").unwrap()["elements"].as_array().unwrap().len(), 2);
+        let id = add_text(&d, "p", &json!({"text": "x", "x": 0, "y": 0})).unwrap()["id"].as_str().unwrap().to_string();
+        update(&d, "p", &id, &json!({"x": 9, "type": "rectangle"})).unwrap();
+        let e = get(&d, "p").unwrap()["elements"][2].clone();
+        assert_eq!((e["x"].as_i64(), e["type"].as_str()), (Some(9), Some("text")));
+        assert!(update(&d, "p", "nada", &json!({})).is_err());
+        assert_eq!(delete(&d, "p", &[&id]).unwrap()["deleted"], 1);
         set(&d, "p", &json!({"type": "excalidraw", "version": 2, "elements": []})).unwrap();
         assert_eq!(get(&d, "p").unwrap()["elements"].as_array().unwrap().len(), 0);
         let _ = std::fs::remove_dir_all(d);

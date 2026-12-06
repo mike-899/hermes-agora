@@ -1,5 +1,4 @@
-// Bots (PLAN §17): un bot es un perfil de Hermes con `ui_meta['hermes-bots']` (compatible con el Desktop original).
-// El alcance (personal o de proyecto) va en un espacio propio, `ui_meta['hermes-hub']`, para que el Desktop no lo pise.
+// Bots de agora: un perfil de Hermes marcado con `ui_meta['agora']` (título, color, alcance personal o de proyecto).
 use crate::{mcp::{gw, gw_on}, ui::valid_id, upstream::Upstream};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -16,8 +15,8 @@ fn s<'a>(p: &'a Value, k: &str) -> &'a str {
 pub async fn list(up: &Arc<Upstream>, project: &str) -> Result<Value> {
     let r = gw(up, "profiles.list", json!({"include_sessions": false})).await?;
     let bots: Vec<Value> = r["profiles"].as_array().into_iter().flatten().filter_map(|p| {
-        let meta = p["ui_meta"]["hermes-bots"].as_object()?;
-        let hub = &p["ui_meta"]["hermes-hub"];
+        let hub = &p["ui_meta"]["agora"];
+        let meta = hub.as_object()?;
         let scope = hub["scope"].as_str().unwrap_or("personal");
         if scope == "project" && hub["project"] != project {
             return None;
@@ -46,11 +45,10 @@ pub async fn create(up: &Arc<Upstream>, p: &Value) -> Result<Value> {
         }
     }
     gw(up, "profiles.create", params).await?;
-    let hub = if scope == "project" { json!({"scope": scope, "project": project}) } else { json!({"scope": scope}) };
     let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis() as u64;
     let cfg = gw(up, "profiles.configure", json!({"name": name, "ui_meta": {
-        "hermes-bots": {"title": title, "description": s(p, "description"), "color": s(p, "color"), "created": created},
-        "hermes-hub": hub}})).await?;
+        "agora": {"title": title, "description": s(p, "description"), "color": s(p, "color"), "created": created,
+                  "scope": scope, "project": if scope == "project" { json!(project) } else { Value::Null }}}})).await?;
     if cfg["applied"]["ui_meta"] != json!(true) {
         bail!("el perfil '{name}' se creó pero no se pudo marcar como bot: {cfg}");
     }
@@ -147,10 +145,10 @@ async fn provision(up: &Arc<Upstream>, name: &str, scope: &str, project: &str) -
 pub async fn chat(up: &Arc<Upstream>, p: &Value) -> Result<Value> {
     let name = s(p, "name");
     let r = gw(up, "profiles.list", json!({"include_sessions": false})).await?;
-    let prof = r["profiles"].as_array().into_iter().flatten().find(|x| x["name"] == name && x["ui_meta"]["hermes-bots"].is_object())
+    let prof = r["profiles"].as_array().into_iter().flatten().find(|x| x["name"] == name && x["ui_meta"]["agora"].is_object())
         .with_context(|| format!("no existe el bot '{name}'"))?;
     let mut params = json!({"title": BOT_CHAT_TITLE, "source": "gui"});
-    let hub = &prof["ui_meta"]["hermes-hub"];
+    let hub = &prof["ui_meta"]["agora"];
     if hub["scope"] == "project" {
         let tree = gw(up, "projects.tree", json!({})).await?;
         let path = tree["projects"].as_array().into_iter().flatten().find(|x| x["id"] == hub["project"])
