@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Agora-CLI: administra hermes-agora como la persona que lo corre (cada persona tiene su Agora-Hub).
+# Lo instala installer/run.sh en /usr/local/bin/agora.
+set -euo pipefail
+VERSION=0.1.2   # la sube scripts/release.sh
+HINDSIGHT=http://127.0.0.1:8888
+
+usage() {
+  cat <<EOF
+agora $VERSION · administrar hermes-agora
+
+Uso: agora <comando>
+  status            estado del Hub, Hermes y Hindsight de esta persona
+  pair <nombre>     empareja un dispositivo (muestra URL, token y QR); si ya existía, lo reemplaza
+  devices           dispositivos emparejados
+  revoke <nombre>   quita el acceso a un dispositivo
+  version           versión de agora
+EOF
+}
+
+# Config del Hub de esta persona (~/.config/hermes-hub/<puerto>.env, la escribe persona.sh).
+load_hub() {
+  ENV=$(ls "$HOME"/.config/hermes-hub/*.env 2>/dev/null | head -1)
+  [ -n "$ENV" ] || { echo "No hay Agora-Hub configurado para $(id -un) (falta ~/.config/hermes-hub/<puerto>.env)." >&2; exit 1; }
+  PORT=$(basename "$ENV" .env)
+  set -a; . "$ENV"; set +a
+}
+
+check() { if "$@" >/dev/null 2>&1; then echo "ok"; else echo "CAÍDO"; fi; }
+
+status() {
+  load_hub
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)
+  echo "persona:    $(id -un)"
+  echo "agora-hub:  hub@$PORT $(check systemctl --user is-active "hub@$PORT") · web HTTP ${code:-000} · ${HUB_PUBLIC_URL:-http://$HUB_ADDR}"
+  echo "dispositivos: $(hub devices 2>/dev/null | grep -vc '^hermes-agent	' || true)"
+  echo "hermes:     $(hermes --version 2>/dev/null | head -1 || echo 'no encontrado')"
+  echo "hindsight:  $(check curl -sf -o /dev/null "$HINDSIGHT/health")"
+}
+
+case ${1:-help} in
+  status) status ;;
+  pair) [ -n "${2:-}" ] || { usage; exit 2; }
+        load_hub; hub revoke "$2" >/dev/null 2>&1 || true; hub pair "$2" ;;
+  devices) load_hub; hub devices | grep -v '^hermes-agent	' || echo "(ninguno)" ;;
+  revoke) [ -n "${2:-}" ] || { usage; exit 2; }
+          [ "$2" != hermes-agent ] || { echo "hermes-agent es el token del MCP de Hermes: no se revoca desde acá." >&2; exit 1; }
+          load_hub; hub revoke "$2" ;;
+  version|--version|-V) echo "agora $VERSION" ;;
+  help|--help|-h) usage ;;
+  *) usage; exit 2 ;;
+esac

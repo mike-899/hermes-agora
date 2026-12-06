@@ -73,7 +73,8 @@ EOF
   list=$(printf '"%s",' ${PROJECTS[$p]}); list="[${list%,}]"
   hermes -p "$p" config set plugins.entries.project-memory.settings.hindsight_url "$HINDSIGHT_URL"
   hermes -p "$p" config set plugins.entries.project-memory.settings.projects "$list"
-  hermes -p "$p" config set plugins.entries.project-memory.settings.admin_profiles '["alice"]'
+  # shortcut: en MODE=local las dos "personas" son el mismo usuario Unix, así que ambas quedan admin; lo reemplaza el instalador.
+  hermes -p "$p" config set plugins.entries.project-memory.settings.admin_persons "[\"$(whoami)\"]"
 done
 
 # Trampa 4 del diseño: que Bob no use tus credenciales de git/ssh.
