@@ -10,8 +10,8 @@ umask 007   # la cola compartida necesita grupo con escritura
 # Asistente (perfil default): modelo y memoria privada en Hindsight, banco person-<persona>.
 hermes config set model.provider claude-code
 hermes config set model.default "$MODEL"
-hermes plugins list 2>/dev/null | grep -q hindsight || hermes plugins install hindsight
-yes | hermes plugins enable hindsight --no-allow-tool-override
+[ -d "$H/plugins/hindsight" ] || hermes plugins install hindsight
+hermes plugins enable hindsight --no-allow-tool-override < <(yes)   # `yes |` con pipefail muere por SIGPIPE (141)
 mkdir -p "$H/hindsight"
 cat > "$H/hindsight/config.json" <<EOF
 {"mode": "local_external", "api_url": "$HINDSIGHT_URL", "bank_id_template": "person-{person}", "recall_sync": true, "auto_retain": false}

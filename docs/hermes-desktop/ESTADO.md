@@ -117,7 +117,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 (El plan de producto vive en `ToDo.md`; acá lo técnico sin probar.)
 
 ### Instalador (`install.sh`, `installer/`)
-- [ ] Sin probar de punta a punta: falta publicar un release con `hub-linux-x86_64.tar.gz` (lo agrega `release.sh`) para la fase `rest`.
+- [x] Fase `rest` probada de punta a punta en Debian 13 con el pre-release v0.2.0-rc1 (ver la sección de v0.2.0-rc1). Falta Ubuntu, Arch y la TUI.
 - [ ] Sin probar: `hermes plugins install hindsight` con el venv de solo lectura, `hermes config set mcp_servers.hermes-ui.*`, `claude auth login` por SSH, la TUI en macOS (bash 3.2) y Arch sin TTY.
 - [ ] El QR toma la IP de Tailscale (100.x) o la primera global si no hay URL pública.
 
@@ -224,4 +224,6 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - **Miembros y admin en el marcador** `.agora/project.yaml` (reemplaza a `.hermes/project.yaml`, sin migración): `project`, `admin`, `members: [..]`. Agora-Hub lo escribe con `hub.project.mark` (admin = `$USER` del Hub) cuando la web crea un proyecto con carpeta o le asocia una; si ya existe no lo toca. Plugin-Agora: una persona usa el proyecto si es miembro/admin o el perfil lo tiene en `projects`; verifica el admin del marcador o quien esté en `admin_persons`. El instalador ya no pone a cada persona en `admin_persons`.
 - **Pre-releases**: `release.sh X.Y.Z-rcN` publica con `--prerelease` (las apps, que miran `/releases/latest`, no se actualizan a una rc). `HERMES_RELEASE=vX.Y.Z-rcN` hace que el instalador baje el Hub de ese tag.
 - Tests: plugin 17, Hub 25, web 33 en verde; `npm run check` con el error previo de `node:fs`.
+- **Instalación limpia probada** (contenedor Debian 13 con systemd como PID 1, `run.sh base` + `rest` con `HERMES_RELEASE=v0.2.0-rc1`, anfitrión + persona `bob`): Hermes, Hindsight, Agora-Hub desde el pre-release, dos personas con `hub@7001`/`hub@7002` activos, web HTTP 200, emparejado con QR. `agora status/pair/devices/revoke` como cada persona; `hub.project.mark` por WS escribe el marcador y el plugin instalado lo lee. Se corrigieron dos fallas de `persona.sh` con `pipefail` (SIGPIPE en `yes |` y en `plugins list | grep -q`, que rompía la idempotencia).
+- Sin probar en esa instalación: la TUI (`install.sh` con `gum`) y el modo SSH (se corrió `run.sh` directo), `claude auth login` (Hindsight arrancó pero sin login no puede usar el LLM), un turno real del agente, Ubuntu y Arch en la fase `rest`.
 - **Sin probar**: que `projects.create` devuelva `project.slug` igual al slug de `projects.db` (si no, el marcador no coincide con el proyecto nativo); sumar miembros (hoy se edita el archivo a mano); persona de otro Hub accediendo a la carpeta (ver «Invitación»).
