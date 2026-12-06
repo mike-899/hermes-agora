@@ -2,7 +2,7 @@
 # Agora-CLI: administra hermes-agora como la persona que lo corre (cada persona tiene su Agora-Hub).
 # Lo instala installer/run.sh en /usr/local/bin/agora.
 set -euo pipefail
-VERSION=0.1.2   # la sube scripts/release.sh
+VERSION=0.2.0-rc1   # la sube scripts/release.sh
 HINDSIGHT=http://127.0.0.1:8888
 
 usage() {

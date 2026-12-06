@@ -2,7 +2,7 @@
 
 Instrucciones para agentes de código (Claude Code, Codex, etc.) y para quien contribuya. `CLAUDE.md` es un enlace simbólico a este archivo: editá solo `AGENTS.md`.
 
-**Versión única: `v0.1.2`.** Hub (`hub/`), web (`web/`), escritorio y Android (`shell/`) comparten versión. La fuente de verdad es `shell/src-tauri/tauri.conf.json`.
+**Versión única: `v0.2.0-rc1`.** Hub (`hub/`), web (`web/`), escritorio y Android (`shell/`) comparten versión. La fuente de verdad es `shell/src-tauri/tauri.conf.json`.
 
 ## Vocabulario y paradigma
 
