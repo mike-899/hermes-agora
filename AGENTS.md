@@ -4,6 +4,46 @@ Instrucciones para agentes de código (Claude Code, Codex, etc.) y para quien co
 
 **Versión única: `v0.1.2`.** Hub (`hub/`), web (`web/`), escritorio y Android (`shell/`) comparten versión. La fuente de verdad es `shell/src-tauri/tauri.conf.json`.
 
+## Vocabulario y paradigma
+
+**hermes-agora** es una experiencia propia que usa Hermes **solo como base**. No busca compatibilidad con Hermes original: se puede destripar y modificar lo que haga falta.
+
+| Nombre | Qué es | Dónde está hoy |
+|---|---|---|
+| **hermes-agora** | El proyecto entero: Hermes personalizado para trabajar cómodo en muchas cosas | este repo |
+| **Hermes** | Hermes de fábrica (`NousResearch/hermes-agent`) | upstream, no vive acá |
+| **Plugin-Agora** | El plugin de Hermes (proyectos, memoria, personas) | `project_memory/` (nombre viejo: `project-memory`) |
+| **Agora-Desktop** | La app: web + shell de escritorio y Android | `web/`, `shell/` |
+| **Agora-Hub** | El servidor entre las apps y Hermes | `hub/` |
+| **Agora-CLI** | `agora --help`: el CLI para administrar todo | `installer/agora` (mínimo: `status`, `pair`, `devices`, `revoke`) |
+| **extra** | Cosas que hicimos pero que no son parte de hermes-agora | ver `ToDo.md` |
+
+Los nombres viejos (`project-memory`, `hermes-hub`, «Hermes Agora» para la app) se renombran a medida que se toquen.
+
+### Conceptos
+
+| Término | Qué es | Implementación |
+|---|---|---|
+| **Usuario** = **Persona** | Un humano (sinónimos; «usuario» para acciones como «crear usuario»). Unidad de aislamiento: claves, archivos y memoria privada son suyos. | Un usuario Unix con su `~/.hermes`, gateway y Agora-Hub |
+| **Anfitrión** | La persona dueña de la instalación: crea y borra usuarios, instala y actualiza. Distinto del admin de un proyecto | Usuario Unix con sudo que corre el instalador |
+| **Commons** | Una persona más, de todos: dueña de lo compartido | Usuario Unix `commons` |
+| **Asistente** | El agente principal de una persona | Perfil `default` de Hermes |
+| **Bot** | Agente adicional de una persona (o de commons), con nombre, alma, modelo y alcance | Perfil de Hermes con `ui_meta['agora']` |
+| **Perfil** | Solo el mecanismo de Hermes; en el producto se dice asistente o bot | `profiles/<nombre>` |
+| **Proyecto** | Un trabajo con carpeta, chats, tema y memoria compartida; se identifica por **slug** | Marcador `.agora/project.yaml` + proyecto nativo con el mismo slug |
+| **Miembro** / **Admin** | Persona con acceso a un proyecto / la que lo creó (verifica su memoria) | `members` y `admin` en `.agora/project.yaml` (lo escribe el Hub al crear el proyecto) |
+| **Memoria privada** | Lo que recuerda una persona; la comparten su asistente y sus bots personales | Banco `person-<persona>` |
+| **Memoria de bot** | Lo propio de un bot | Banco `bot-<persona>-<bot>` |
+| **Memoria de proyecto** | Hechos verificados: se **proponen** y el admin los **verifica** | Banco `project-<slug>` + cola |
+| **Chat** / **Tipo de chat** | Una conversación / normal, pizarra, dashboard o custom | Sesión de Hermes / `views.rs` |
+| **Dispositivo** | Aparato emparejado al Hub de una persona; da acceso, no es identidad | Token en `devices.json` |
+
+**Ámbito**: bots, memoria, chats y tipos de chat pertenecen a una persona, a un proyecto o a commons.
+
+**Invitación**: el admin de un proyecto suma a otra persona como miembro (entre Hubs distintos). **Salida**: una persona deja un proyecto o se borra un usuario; qué pasa con su memoria y sus chats está por definir (ver `ToDo.md`).
+
+Reglas: una persona = un usuario Unix, siempre; ningún texto del producto dice «perfil»; un proyecto es su slug; quien actúa es la persona dueña del Hub, nunca el dispositivo.
+
 ## Mapa del repo
 
 | Ruta | Qué hay |
@@ -12,7 +52,7 @@ Instrucciones para agentes de código (Claude Code, Codex, etc.) y para quien co
 | `hub/src/` (resto) | `mcp.rs` (herramientas MCP), `bots.rs`, `views.rs` (setup y vistas), `commons.rs`, `ui.rs` (temas y widgets), `wb.rs` (pizarra), `upstream.rs` (gateway) |
 | `web/src/lib/` | `hub.svelte.ts` (WS JSON-RPC), `chat.svelte.ts`, `widgets.ts`, `view/`, `wb/` (pizarra), `ui/` |
 | `shell/src-tauri/` | App Tauri 2: `src/update.rs` (updater de escritorio), `gen/android/` (`Updater.kt`) |
-| `project_memory/` | Plugin de memoria para Hermes; aislamiento usuario/proyecto (tests en `tests/`) |
+| `project_memory/` | Plugin-Agora: proyectos, memoria y personas (tests en `tests/`) |
 | `scripts/` | `release.sh` y utilidades |
 | `docs/` | `index.html` (landing de GitHub Pages), `img/`, `hermes-desktop/` (plan, estado, despliegue) |
 

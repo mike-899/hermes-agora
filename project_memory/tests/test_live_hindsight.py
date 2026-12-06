@@ -17,12 +17,13 @@ pytestmark = pytest.mark.skipif(not URL, reason="sin HINDSIGHT_TEST_URL")
 def test_propose_verify_recall_against_real_server(tmp_path, monkeypatch):
     project = f"test{uuid.uuid4().hex[:8]}"  # banco nuevo por corrida
     hermes = FakeHermes(tmp_path, monkeypatch)
-    common = {"hindsight_url": URL, "admin_profiles": ["alice"], "queue_path": str(tmp_path / "q.db"), "timeout": 180}
+    common = {"hindsight_url": URL, "admin_persons": ["alice"], "queue_path": str(tmp_path / "q.db"), "timeout": 180}
     ctxs = {}
     for name, projects in (("alice", [project]), ("bob", [project]), ("otro", ["secundaria"])):
         settings = {**common, "projects": projects}
         hermes.use_profile(name, settings)
         ctxs[name] = FakeCtx(name, settings)
+        monkeypatch.setattr(pm.core, "person_name", lambda n=name: n)
         pm.register(ctxs[name])
     alice, bob, otro = ctxs["alice"], ctxs["bob"], ctxs["otro"]
 

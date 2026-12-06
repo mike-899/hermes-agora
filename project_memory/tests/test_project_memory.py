@@ -92,12 +92,13 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(pm, "_hindsight", lambda cfg, op: __import__("asyncio").run(op(hs)))
     hermes = FakeHermes(tmp_path, monkeypatch)
     q = str(tmp_path / "queue.db")
-    settings = {"alice": {"projects": ["inari", "secundaria"], "admin_profiles": ["alice"], "queue_path": q},
-                "bob": {"projects": ["inari"], "admin_profiles": ["alice"], "queue_path": q}}
+    settings = {"alice": {"projects": ["inari", "secundaria"], "admin_persons": ["alice"], "queue_path": q},
+                "bob": {"projects": ["inari"], "admin_persons": ["alice"], "queue_path": q}}
     ctxs = {}
     for name in ("alice", "bob"):
         hermes.use_profile(name, settings[name])
         ctxs[name] = FakeCtx(name, settings[name])
+        monkeypatch.setattr(pm.core, "person_name", lambda n=name: n)  # una persona (usuario Unix) por ctx
         pm.register(ctxs[name])
     return SimpleNamespace(hs=hs, alice=ctxs["alice"], bob=ctxs["bob"], tmp=tmp_path, hermes=hermes,
                            settings=settings)
@@ -134,7 +135,7 @@ def test_proposal_is_invisible_until_verified(env):
     assert turn(env.bob, "a1") is None  # pendiente: no está en el banco
 
     # Bob no es admin; y desde un chat de mensajería nadie revisa
-    assert "no puede revisar" in env.bob.commands["project"](f"verify {res['id']}", source=None, session_id="a1")
+    assert "no es admin" in env.bob.commands["project"](f"verify {res['id']}", source=None, session_id="a1")
     assert "solo funciona" in env.alice.commands["project"](f"verify {res['id']}", source=object(), session_id="g1",
                                                            platform="telegram")
     assert "No hay" not in env.alice.commands["project"]("pending", source=object(), platform="local")  # oneshot/desktop
@@ -179,8 +180,8 @@ def test_hindsight_down_never_breaks_the_turn(env, monkeypatch):
 def test_marker_file_resolves_project(tmp_path, monkeypatch):
     monkeypatch.setattr(core.Path, "home", lambda: tmp_path / "home")
     repo = tmp_path / "work" / "inari"
-    (repo / ".hermes").mkdir(parents=True)
-    (repo / ".hermes" / "project.yaml").write_text("project: inari  # proyecto\n")
+    (repo / ".agora").mkdir(parents=True)
+    (repo / ".agora" / "project.yaml").write_text("project: inari  # proyecto\n")
     (repo / "src" / "deep").mkdir(parents=True)
     assert core.resolve_project(None, str(repo / "src" / "deep"), ["inari"]) == "inari"
     assert core.resolve_project(None, str(repo / "src"), ["secundaria"]) is None  # no permitido
@@ -320,8 +321,8 @@ def test_private_bank_is_per_person(tmp_path):
     from project_memory import core
     (tmp_path / "hindsight").mkdir()
     (tmp_path / "hindsight" / "config.json").write_text('{"bank_id_template": "person-{person}", "api_url": "http://x"}')
-    assert core.private_target(tmp_path, "bot1", "ana")["bank"] == "person-ana"
-    assert core.private_target(tmp_path, "bot2", "ana")["bank"] == "person-ana"  # perfiles de la misma persona comparten
+    assert core.private_target(tmp_path, "ana")["bank"] == "person-ana"
+    assert core.private_target(tmp_path, "ana")["bank"] == "person-ana"  # perfiles de la misma persona comparten
 
 
 def test_queue_path_default_comes_from_env(monkeypatch):
@@ -330,3 +331,28 @@ def test_queue_path_default_comes_from_env(monkeypatch):
     assert importlib.reload(pm).DEFAULTS["queue_path"] == "/srv/hermes-shared/queue.db"
     monkeypatch.delenv("PROJECT_MEMORY_QUEUE_PATH")
     assert importlib.reload(pm).DEFAULTS["queue_path"].endswith("project-memory/queue.db")
+
+
+def test_marker_members_and_admin(env, monkeypatch):
+    """Miembros y admin salen de .agora/project.yaml, no de la config de cada perfil."""
+    monkeypatch.setattr(core.Path, "home", lambda: env.tmp / "home")
+    repo = env.tmp / "work" / "nube"
+    (repo / ".agora").mkdir(parents=True)
+    (repo / ".agora" / "project.yaml").write_text("project: nube\nadmin: bob\nmembers: [bob, 'carla']  # equipo\n")
+    make_native_project(env.hermes.root, "nube", str(repo))  # el admin revisa sin cwd: el marcador sale de su projects.db
+    assert core.read_marker(repo / ".agora" / "project.yaml") == {"project": "nube", "admin": "bob", "members": ["bob", "carla"]}
+    monkeypatch.setattr(env.bob, "session_cwd", lambda: str(repo), raising=False)
+    monkeypatch.setattr(env.alice, "session_cwd", lambda: str(repo), raising=False)
+
+    # bob no tiene "nube" en projects, pero es miembro: puede usarlo y proponer
+    assert "vinculada" in env.bob.commands["project"]("use nube", source=None, session_id="n1")
+    res = json.loads(env.bob.tools["project_memory_propose"]({"content": "Nube corre en ARM.", "kind": "fact"}, session_id="n1"))
+    assert res["project"] == "nube"
+    # alice no es miembro (ni lo tiene en projects): no puede vincularse
+    assert "no permitido" in env.alice.commands["project"]("use nube", source=None, session_id="n2")
+    # bob verifica porque es el admin del marcador; los proyectos que no administra no los ve
+    pid = core.Queue(env.bob.settings["queue_path"]).propose("inari", "Otro hecho de Inari.", "fact", "bob")
+    pending = env.bob.commands["project"]("pending", source=None, session_id="n1")
+    assert "Nube corre" in pending and "Otro hecho" not in pending
+    assert "no es admin" in env.bob.commands["project"](f"verify {pid}", source=None, session_id="n1")
+    assert "verificada" in env.bob.commands["project"](f"verify {res['id']}", source=None, session_id="n1")

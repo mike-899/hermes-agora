@@ -11,8 +11,7 @@ from pathlib import Path
 
 PROJECT_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")  # mismo formato que los slugs de proyectos de Hermes
 KINDS = ("decision", "fact", "convention", "todo", "contact")
-MARKER = Path(".hermes") / "project.yaml"
-_MARKER_LINE = re.compile(r"^\s*project\s*:\s*['\"]?([A-Za-z0-9_-]+)['\"]?\s*(?:#.*)?$", re.M)
+MARKER = Path(".agora") / "project.yaml"  # project, admin y members; lo escribe Agora-Hub al crear el proyecto
 
 # Patrones obvios de credenciales. shortcut: no detecta secretos sin formato conocido; la revisión humana sigue siendo el filtro real.
 _SECRET_PATTERNS = [
@@ -32,8 +31,28 @@ def valid_project(name: str) -> bool:
     return bool(PROJECT_RE.fullmatch(name or ""))
 
 
-def find_marker_project(cwd: str) -> str | None:
-    """Busca `.hermes/project.yaml` desde *cwd* hacia arriba; se detiene en $HOME (sin incluirlo)."""
+def read_marker(f: Path) -> dict | None:
+    """``{"project", "admin", "members"}`` de un marcador, o None. YAML mínimo: ``clave: valor`` y listas ``[a, b]``."""
+    try:
+        text = f.read_text(encoding="utf-8", errors="replace")[:4096]
+    except OSError:
+        return None
+    val = lambda k: (m.group(1).split("#")[0].strip() if (m := re.search(rf"^\s*{k}\s*:(.*)$", text, re.M)) else "")
+    clean = lambda v: v.strip().strip("'\"")
+    name = clean(val("project")).lower()
+    if not valid_project(name):
+        return None
+    return {"project": name, "admin": clean(val("admin")),
+            "members": [clean(x) for x in val("members").strip("[]").split(",") if clean(x)]}
+
+
+def members(marker: dict | None) -> set[str]:
+    """Personas con acceso al proyecto del marcador: sus miembros y su admin."""
+    return {*marker["members"], marker["admin"]} - {""} if marker else set()
+
+
+def find_marker(cwd: str) -> dict | None:
+    """Busca `.agora/project.yaml` desde *cwd* hacia arriba; se detiene en $HOME (sin incluirlo)."""
     if not cwd:
         return None
     home = Path.home().resolve()
@@ -41,12 +60,29 @@ def find_marker_project(cwd: str) -> str | None:
     for d in (p, *p.parents):
         if d == home or d == d.parent:
             return None
-        f = d / MARKER
-        if f.is_file():
-            m = _MARKER_LINE.search(f.read_text(encoding="utf-8", errors="replace")[:4096])
-            name = m.group(1).lower() if m else None
-            return name if name and valid_project(name) else None
+        if (d / MARKER).is_file():
+            return read_marker(d / MARKER)
     return None
+
+
+def find_marker_project(cwd: str) -> str | None:
+    return (find_marker(cwd) or {}).get("project")
+
+
+def marker_of(home: str | Path | None, slug: str, cwd: str = "") -> dict | None:
+    """Marcador del proyecto *slug*: el de *cwd* si es ese proyecto; si no, el de sus carpetas en projects.db."""
+    folders = [f for s, f in _native_rows(home) if s == slug]
+    for m in (find_marker(cwd), *(read_marker(Path(f) / MARKER) for f in folders)):
+        if m and m["project"] == slug:
+            return m
+    return None
+
+
+def _roots(home: str | Path | None) -> list[Path]:
+    if not home:
+        return []
+    h = Path(home)
+    return [h, h.parent.parent] if h.parent.name == "profiles" else [h]
 
 
 def native_project(home: str | Path | None, cwd: str) -> str | None:
@@ -55,27 +91,32 @@ def native_project(home: str | Path | None, cwd: str) -> str | None:
     ``<raíz>/profiles/<bot>``) no tiene proyectos propios: si el suyo no lo conoce, mira los de la persona (``<raíz>``).
     shortcut: lee el SQLite de Hermes directo porque ``hermes_cli.projects_db`` no es API pública de plugins;
     si Hermes cambia ese esquema, esta función devuelve None y quedan /project use y el archivo marcador."""
-    if not home or not cwd:
+    if not cwd:
         return None
-    h = Path(home)
-    roots = [h, h.parent.parent] if h.parent.name == "profiles" else [h]
-    return next((s for s in (_native_in(r / "projects.db", cwd) for r in roots) if s), None)
+    return next((s for s in (_native_in(r / "projects.db", cwd) for r in _roots(home)) if s), None)
 
 
-def _native_in(db_path: Path, cwd: str) -> str | None:
+def _rows(db_path: Path) -> list[tuple[str, str]]:
     if not db_path.is_file():
-        return None
-    target = str(Path(cwd).expanduser().resolve())
+        return []
     try:
         db = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True, timeout=5)
         try:
-            rows = db.execute("SELECT p.slug, f.path FROM project_folders f JOIN projects p ON p.id = f.project_id "
+            return db.execute("SELECT p.slug, f.path FROM project_folders f JOIN projects p ON p.id = f.project_id "
                               "WHERE p.archived = 0").fetchall()
         finally:
             db.close()
     except sqlite3.Error:
-        return None
-    owners = [(slug, folder.rstrip("/")) for slug, folder in rows
+        return []
+
+
+def _native_rows(home: str | Path | None) -> list[tuple[str, str]]:
+    return [(slug.lower(), folder) for r in _roots(home) for slug, folder in _rows(r / "projects.db") if folder]
+
+
+def _native_in(db_path: Path, cwd: str) -> str | None:
+    target = str(Path(cwd).expanduser().resolve())
+    owners = [(slug, folder.rstrip("/")) for slug, folder in _rows(db_path)
               if folder and (target == folder.rstrip("/") or target.startswith(folder.rstrip("/") + "/"))]
     if not owners:
         return None
@@ -220,16 +261,15 @@ def person_name() -> str:
     return getpass.getuser()
 
 
-def private_target(home: str | Path, profile: str, person: str | None = None) -> dict | None:
+def private_target(home: str | Path, person: str | None = None) -> dict | None:
     """Banco privado y servidor del proveedor Hindsight ($HERMES_HOME/hindsight/config.json).
-    La plantilla admite {person} (recomendado: person-{person}) y {profile} (compatibilidad).
+    La plantilla admite {person} (person-{person}): asistente y bots personales comparten banco.
     None si no hay config o el nombre del banco no se puede resolver. Solo se usa para guardar turnos."""
     try:
         cfg = json.loads((Path(home) / "hindsight" / "config.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    bank = str(cfg.get("bank_id_template") or cfg.get("bank_id") or "").replace("{profile}", profile)
-    bank = bank.replace("{person}", person or person_name())
+    bank = str(cfg.get("bank_id_template") or cfg.get("bank_id") or "").replace("{person}", person or person_name())
     if not bank or "{" in bank or not cfg.get("api_url"):
         return None
     return {"bank": bank, "url": cfg["api_url"], "provider_auto_retain": cfg.get("auto_retain", True)}

@@ -4,8 +4,7 @@ No es un proveedor de memoria: convive con el proveedor Hindsight de cada perfil
 agrega, por turno, los recuerdos verificados del banco del proyecto activo. Nada entra al banco del
 proyecto sin pasar por la cola y una verificación humana desde una sesión local (CLI/TUI/desktop).
 
-``Service`` concentra la lógica; la usan el comando /project, las herramientas, el hook y el backend del
-panel de Desktop (dashboard/plugin_api.py).
+``Service`` concentra la lógica; la usan el comando /project, las herramientas, y los hooks.
 """
 
 from __future__ import annotations
@@ -32,8 +31,7 @@ DEFAULTS = {
     "project_bank_template": "project-{project}",
     "inject_limit": 6,
     "projects": [],          # proyectos que ESTE perfil puede usar; vacío = ninguno (falla cerrado)
-    "admin_persons": [],     # usuarios Unix (personas) que pueden verificar/rechazar
-    "admin_profiles": [],    # compatibilidad: perfiles admin (perfil = persona en instalaciones viejas)
+    "admin_persons": [],     # personas que verifican en TODOS los proyectos; el admin de cada uno sale de su marcador
     # Compartido entre perfiles a propósito. Con varios usuarios Unix: PROJECT_MEMORY_QUEUE_PATH (o el setting) a un dir de grupo.
     "queue_path": os.environ.get("PROJECT_MEMORY_QUEUE_PATH") or "~/.hermes/project-memory/queue.db",
     # Piso de relevancia para la inyección automática. Desactivado: el reranker local puntúa ~0,003 a un hecho
@@ -83,12 +81,19 @@ class Service:
     def cfg(self) -> dict:
         out = {k: self._get(k, v) for k, v in DEFAULTS.items()}
         out["projects"] = [p for p in (out["projects"] or []) if p == "*" or core.valid_project(p)]
-        out["admin_profiles"] = list(out["admin_profiles"] or [])
         out["admin_persons"] = list(out["admin_persons"] or [])
         return out
 
-    def is_admin(self, c: dict) -> bool:
-        return self.person in c["admin_persons"] or self.profile in c["admin_profiles"]
+    def can_use(self, c: dict, project: str, cwd: str = "") -> bool:
+        """La lista ``projects`` del perfil, o ser miembro/admin en el marcador `.agora/project.yaml`."""
+        return core.allowed(project, c["projects"]) or self.person in core.members(core.marker_of(self.home, project, cwd))
+
+    def is_admin(self, c: dict, project: str | None = None) -> bool:
+        """``admin_persons`` en la config, o el admin del marcador de *project*."""
+        if self.person in c["admin_persons"]:
+            return True
+        m = core.marker_of(self.home, project) if project else None
+        return bool(m) and m["admin"] == self.person
 
     def queue(self, c: dict) -> core.Queue:
         return core.Queue(c["queue_path"])
@@ -98,31 +103,32 @@ class Service:
         return c["project_bank_template"].format(project=project)
 
     def active(self, c: dict, session_id: str, cwd: str) -> str | None:
-        return core.resolve_project(self.bindings.get(session_id), cwd, c["projects"], self.home)
+        return next((p for p in core.detect_project(self.bindings.get(session_id), cwd, self.home)
+                     if self.can_use(c, p, cwd)), None)
 
     def blocked(self, c: dict, session_id: str, cwd: str) -> str | None:
         """Proyecto detectado (nativo, marcador o vinculación) que este perfil no tiene habilitado."""
         return next((p for p in core.detect_project(self.bindings.get(session_id), cwd, self.home)
-                     if not core.allowed(p, c["projects"])), None)
+                     if not self.can_use(c, p, cwd)), None)
 
     def no_project_error(self, c: dict, session_id: str, cwd: str) -> str:
         blocked = self.blocked(c, session_id, cwd)
         if blocked:
-            return (f"El proyecto '{blocked}' no está habilitado para el perfil '{self.profile}'. Agregalo a "
-                    "plugins.entries.project-memory.settings.projects en su config.yaml. No guardes esto en la "
+            return (f"El proyecto '{blocked}' no está habilitado para el perfil '{self.profile}'. Su admin tiene que "
+                    "sumar a esta persona en members de .agora/project.yaml. No guardes esto en la "
                     "memoria privada como si fuera del proyecto: avisale al usuario.")
         return ("No hay proyecto activo en esta sesión. Abrí la conversación dentro de un proyecto de Hermes, "
                 "o vinculala con /project use <nombre>. No lo guardes en la memoria privada como si fuera del proyecto.")
 
-    def bind(self, c: dict, session_id: str, project: str | None) -> str:
+    def bind(self, c: dict, session_id: str, project: str | None, cwd: str = "") -> str:
         if not session_id:
             raise ValueError("No hay sesión activa a la que vincular el proyecto.")
-        if project and not core.allowed(project, c["projects"]):
+        if project and not self.can_use(c, project, cwd):
             raise ValueError(f"Proyecto no permitido para este perfil. Permitidos: {', '.join(c['projects']) or 'ninguno'}")
         self.bindings.set(session_id, project)
         _broadcast("binding.changed", {"session_id": session_id, "project": project or ""})
         return (f"Sesión vinculada a '{project}' (banco {self.bank(c, project)})." if project else
-                "Vinculación quitada. Si hay .hermes/project.yaml en el directorio, sigue aplicando.")
+                "Vinculación quitada. Si hay .agora/project.yaml en el directorio, sigue aplicando.")
 
     def recall(self, c: dict, project: str, query: str, tags: list[str] | None = None, *, floor: bool = False) -> list:
         """Hechos verificados (``world``/``experience``; el banco no tiene observaciones). ``floor`` aplica
@@ -146,25 +152,26 @@ class Service:
             raise ValueError(f"'kind' debe ser uno de {list(core.KINDS)}.")
         if core.looks_secret(content):
             raise ValueError("Parece contener una credencial. Nunca propongas claves, tokens ni contraseñas.")
-        pid = self.queue(c).propose(project, content, kind, self.profile)
+        pid = self.queue(c).propose(project, content, kind, self.person)
         _broadcast("queue.changed", {"id": pid, "project": project, "status": "pending"})
         return pid
 
     def pending(self, c: dict) -> list[dict]:
-        """El admin ve toda la cola; los demás, solo la de sus proyectos."""
-        return self.queue(c).pending(None if self.is_admin(c) or "*" in c["projects"] else c["projects"])
+        """Lo que esta persona puede revisar: todo con admin_persons, si no lo de los proyectos que administra."""
+        rows = self.queue(c).pending()
+        return rows if self.is_admin(c) else [r for r in rows if self.is_admin(c, r["project"])]
 
     def review(self, c: dict, pid: int, decision: str) -> str:
-        if not self.is_admin(c):
-            raise PermissionError(f"El perfil '{self.profile}' no puede revisar la cola (admin_profiles).")
         q = self.queue(c)
         row = q.get(pid)
-        if not q.decide(pid, "verified" if decision == "verify" else "rejected", self.profile):
+        if row and not self.is_admin(c, row["project"]):
+            raise PermissionError(f"La persona '{self.person}' no es admin de '{row['project']}'.")
+        if not q.decide(pid, "verified" if decision == "verify" else "rejected", self.person):
             raise LookupError(f"La propuesta #{pid} no existe o ya fue revisada.")
         if decision != "verify":
             _broadcast("queue.changed", {"id": pid, "project": row["project"], "status": "rejected"})
             return f"Propuesta #{pid} rechazada."
-        meta = {"author": row["author"], "kind": row["kind"], "verified_by": self.profile, "proposal_id": str(pid)}
+        meta = {"author": row["author"], "kind": row["kind"], "verified_by": self.person, "proposal_id": str(pid)}
 
         bank = self.bank(c, row["project"])
 
@@ -176,7 +183,7 @@ class Service:
             return await client.aretain(
                 bank_id=bank, content=row["content"], document_id=f"proposal-{pid}", metadata=meta,
                 context=f"memoria compartida del proyecto {row['project']}",
-                tags=[VERIFIED_TAG, f"author:{row['author']}", f"kind:{row['kind']}", f"verified-by:{self.profile}"])
+                tags=[VERIFIED_TAG, f"author:{row['author']}", f"kind:{row['kind']}", f"verified-by:{self.person}"])
         try:
             _hindsight(c, op)
         except Exception as exc:
@@ -271,7 +278,7 @@ def register(ctx) -> None:
             if sub == "use":
                 if len(argv) != 2:
                     return f"Uso: /project use <nombre>. Permitidos: {', '.join(c['projects']) or 'ninguno'}"
-                return svc.bind(c, session_id, argv[1])
+                return svc.bind(c, session_id, argv[1], ctx.session_cwd())
             if sub == "clear":
                 return svc.bind(c, session_id, None)
             if sub == "show":
@@ -281,8 +288,6 @@ def register(ctx) -> None:
             if sub in ("pending", "verify", "reject"):
                 if not local:
                     return "La revisión de la cola solo funciona desde una sesión local (CLI/TUI/desktop)."
-                if not svc.is_admin(c):
-                    return f"El perfil '{svc.profile}' no puede revisar la cola (admin_profiles)."
                 if sub == "pending":
                     rows = svc.pending(c)
                     return "\n".join(f"#{r['id']} [{r['project']}/{r['kind']}] {r['content']} — {r['author']}"
@@ -304,7 +309,7 @@ def register(ctx) -> None:
             return None
         if core.detect_project(svc.bindings.get(session_id), ctx.session_cwd(), svc.home):
             return None  # sesión de proyecto: nada va al banco privado
-        target = core.private_target(svc.home, svc.profile, svc.person)
+        target = core.private_target(svc.home, svc.person)
         if not target:
             return None
         text = f"User: {user_message.strip()}\nAssistant: {str(assistant_response or '').strip()}"

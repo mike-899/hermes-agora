@@ -1,6 +1,6 @@
 # project-memory
 
-Plugin de Hermes que agrega memoria compartida por proyecto encima de Hindsight. Cubre las etapas 2, 3 y 4 del diseño: `/project use`, inyección por turno, cola de propuestas con verificación y detección por `.hermes/project.yaml`.
+Plugin de Hermes que agrega memoria compartida por proyecto encima de Hindsight. Cubre las etapas 2, 3 y 4 del diseño: `/project use`, inyección por turno, cola de propuestas con verificación y detección por `.agora/project.yaml`.
 
 ## Estado en esta máquina (17 nov 2026)
 
@@ -43,17 +43,21 @@ plugins:
       settings:
         hindsight_url: http://localhost:8888
         projects: [inari, secundaria]     # en el perfil de Bob: [inari]
-        admin_profiles: [alice]
+        admin_persons: [alice]            # usuarios Unix (personas)
         # opcionales: project_bank_template, inject_limit (6), queue_path, min_reranker (sin piso), timeout (10)
 ```
 
 La clave de Hindsight del plugin va en el `.env` del perfil como `PROJECT_MEMORY_HINDSIGHT_API_KEY`, separada de la del proveedor.
 
-En un repo, `.hermes/project.yaml`:
+En la carpeta del proyecto, `.agora/project.yaml` (Agora-Hub lo escribe al crear el proyecto o asociarle carpeta):
 
 ```yaml
 project: inari
+admin: alice           # quien lo creó: verifica la memoria del proyecto
+members: [alice, bob]  # personas (usuarios Unix) con acceso; el admin las suma editando esta línea
 ```
+
+Una persona usa un proyecto si está en `members` (o es `admin`) **o** si el perfil lo tiene en `projects` (útil para `"*"`). Verifica si es el `admin` del marcador o está en `admin_persons` (admin de todo). Para revisar sin estar en la carpeta, el marcador se busca en las carpetas del proyecto en `projects.db`.
 
 ## Instalación con un usuario Unix por persona
 
@@ -65,14 +69,6 @@ MODE=per-user PROJECTS="inari" ADMIN_PERSONS="alice" ./setup-profiles.sh
 
 Eso deja `bank_id_template: person-{person}` (la persona es el usuario Unix; todos sus perfiles y bots comparten el banco) y `admin_persons` en el plugin. No usar este modo con los perfiles `alice` y `bob` de un mismo usuario: `{person}` juntaría sus bancos.
 
-Para llevar los bancos viejos `person-<perfil>` al nombre por persona (nunca borra el origen; simulacro por defecto):
-
-```bash
-python project_memory/scripts/migrate_private_banks.py --map person-alice=person-<usuario>          # mira qué copiaría
-python project_memory/scripts/migrate_private_banks.py --map person-alice=person-<usuario> --apply  # copia
-```
-
-Copia los documentos originales con su mismo `document_id` (se puede repetir sin duplicar); Hindsight vuelve a extraer los hechos con su LLM.
 
 ### Cola común entre usuarios Unix
 
@@ -94,33 +90,14 @@ La cola ya se crea con modo 660. SQLite también crea `queue.db-wal`/`-journal` 
 | Cualquier sesión | `/project use inari`, `/project show`, `/project clear` |
 | Solo sesión local (CLI/TUI/desktop) y perfil admin | `/project pending`, `/project verify <id>`, `/project reject <id>` |
 | El agente | `project_memory_recall`, `project_memory_propose`, `project_memory_status` |
-| Hermes Desktop | Panel "Memoria de proyecto", indicador `◆ inari · N pendientes` en la barra de estado y el comando "Memoria de proyecto: abrir panel" en la paleta (⌘K) |
 
-### Hermes Desktop
-
-El paquete trae su propia parte para Desktop (`desktop/plugin.js`) y un backend (`dashboard/plugin_api.py`, rutas en `/api/plugins/project-memory/`). No hay que modificar Desktop: al copiar la carpeta en `plugins/` de un perfil, Desktop toma la parte de UI sola. Viene apagada: activala en **Capabilities → Plugins**.
-
-El panel muestra, para la conversación enfocada:
-
-- **El proyecto activo** y de dónde sale: vinculado a la sesión o detectado por `.hermes/project.yaml`. Tiene un botón por proyecto permitido para vincular la sesión, y otro para quitar la vinculación.
-- **Una búsqueda** en la memoria verificada, con autor y verificador de cada resultado.
-- **La cola de propuestas.** El perfil admin ve toda la cola con botones Verificar y Rechazar. Los demás ven solo la de sus proyectos, sin botones.
-
-Se actualiza en vivo: cuando un agente propone o alguien verifica, el backend emite `plugin.project-memory.queue.changed` y el panel se refresca. Al admin le aparece un aviso "Nueva propuesta #N". Si no llega el evento, el panel igual consulta cada 20 s.
-
-Detalles:
-- Desktop cuenta como sesión local, como CLI y TUI, así que desde el panel se puede revisar la cola. Los chats de mensajería siguen sin poder.
-- La vinculación del panel usa el id guardado de la sesión (`focusedStoredSessionId`), el mismo que recibe el hook del turno.
-- Con un backend remoto (`hermes serve` en otra máquina), la parte de Desktop se instala aparte, desde **Install from Git** con Desktop marcado (ver la documentación del SDK).
-
-Para sembrar el banco a mano: proponer y verificar. Lo que se cargue directo en `project-<nombre>` sin la etiqueta `status:verified` **no se recupera**, porque la búsqueda usa `all_strict`.
 
 ### Memoria privada y proyectos: cómo se mantiene separada
 
 El proveedor oficial de Hindsight guarda **cada turno** en el banco privado. Dentro de un proyecto eso copiaba los hechos del proyecto a la memoria privada, y desde otro proyecto aparecían. Por eso:
 
 - Hay que poner `"auto_retain": false` en `$HERMES_HOME/hindsight/config.json` de cada perfil ([setup-profiles.sh](../setup-profiles.sh) lo hace).
-- El plugin guarda los turnos en el banco privado (`post_llm_call`) **solo cuando la sesión no tiene proyecto** (ni vinculado, ni nativo, ni por `.hermes/project.yaml`, esté o no habilitado). `private_retain: false` lo apaga.
+- El plugin guarda los turnos en el banco privado (`post_llm_call`) **solo cuando la sesión no tiene proyecto** (ni vinculado, ni nativo, ni por `.agora/project.yaml`, esté o no habilitado). `private_retain: false` lo apaga.
 - Dentro de un proyecto, lo personal se guarda solo si se pide ("guardá esto en mi memoria personal"): el agente usa `hindsight_retain`. Recordar sigue funcionando igual desde cualquier proyecto.
 
 Hindsight extrae hechos con un LLM y a veces pierde un dato opaco (un código suelto). Si algo importante no aparece al recordar, repetilo con una frase natural.
@@ -132,12 +109,9 @@ Hindsight extrae hechos con un LLM y a veces pierde un dato opaco (un código su
 Pruebas unitarias, desde la carpeta que contiene `project_memory/`:
 
 ```bash
-python -m pytest project_memory/tests -q    # lógica, backend REST (necesita fastapi+httpx) y, con HINDSIGHT_TEST_URL, Hindsight real
+python -m pytest project_memory/tests -q    # lógica y, con HINDSIGHT_TEST_URL, Hindsight real
 ```
 
-```bash
-cd project_memory/tests/desktop && REACT_DIR=~/.hermes/hermes-agent/apps/desktop/node_modules node --import ./register.mjs run.mjs
-```
 
 ## Lo que verifiqué y lo que decidí
 
@@ -149,7 +123,7 @@ Leí Hermes (`NousResearch/hermes-agent`, commit `3f5a11f6`, 17 nov 2026) y Hind
 | Inyección del hook | Si el hook devuelve `{"context": ...}`, el texto se agrega al mensaje del usuario y no al prompt del sistema. Un hook que lanza una excepción se salta sin cortar el turno. | Se usa así. Si Hindsight está caído, ese turno no lleva memoria del proyecto. |
 | Convivencia con el proveedor | El proveedor inyecta por el canal del gestor de memoria y el plugin por `pre_llm_call`, así que no se pisan. **Falta probarlo con Hermes corriendo.** | — |
 | **El proveedor oficial ya tiene bancos por repo** | `bank_id_template` acepta `{project}` (nombre del repo git), hay `.hindsight/config.toml` en repos de confianza y existen `additional_banks` y `recall_additional_banks`. | **No usarlos para bancos de proyecto.** Convierten el banco del proyecto en el primario, y el proveedor guarda cada turno ahí, sin verificación. `recall_additional_banks` es fijo por perfil, no por proyecto. |
-| `bank_id_template` | Confirmado: `{profile}`, `{workspace}`, `{project}`, `{platform}`, `{user}`, `{session}`. | Usar `person-{profile}` para el banco privado. |
+| `bank_id_template` | Confirmado: `{profile}`, `{workspace}`, `{project}`, `{platform}`, `{user}`, `{session}`. | Usar `person-{person}` (placeholder del plugin, = usuario Unix) para el banco privado. |
 | `recall_tags_match` | `any` y `all` **incluyen** recuerdos sin tags. `any_strict`, `all_strict` y `exact` los excluyen. | El plugin busca con `["status:verified"]` y `all_strict`. |
 | Permisos por banco | No existen. Una clave abre todos los bancos de su tenant. La extensión `StaticKeysTenantExtension` (del registro de extensiones) da un esquema de Postgres por usuario. | Ver "Riesgos que quedan". |
 | `MEMORY.md` / `USER.md` | Solo se apagan por perfil (`memory_enabled`, `user_profile_enabled`), no por proyecto. | Fuera del alcance del plugin. |
@@ -158,12 +132,12 @@ Leí Hermes (`NousResearch/hermes-agent`, commit `3f5a11f6`, 17 nov 2026) y Hind
 
 ### Cambios al diseño
 
-1. **Lista `projects` por perfil, que falla cerrada.** Con el diseño original, el perfil de Bob podía hacer `/project use secundaria`, o un repo clonado con un `.hermes/project.yaml` falso podía apuntarlo a otro banco. Ahora un perfil solo ve los proyectos de su lista, y una lista vacía significa ningún proyecto.
+1. **Lista `projects` por perfil, que falla cerrada.** Con el diseño original, el perfil de Bob podía hacer `/project use secundaria`, o un repo clonado con un `.agora/project.yaml` falso podía apuntarlo a otro banco. Ahora un perfil solo ve los proyectos de su lista, y una lista vacía significa ningún proyecto.
 2. **La cola es compartida entre perfiles.** `ctx.state` es por perfil, así que la cola no puede vivir ahí: si Bob propone, vos tenés que ver la propuesta. Va en `queue_path` (por defecto `~/.hermes/project-memory/queue.db`), fuera de `profiles/`.
 3. **Filtro de credenciales** al proponer (prefijos `sk-`, `ghp_`, `AKIA`, JWT, `password=`...). Es una ayuda, no reemplaza la revisión.
 4. **Sin piso de relevancia por defecto.** Probé `reranker >= 0.25`, como sugiere la guía del proveedor, pero el reranker local le da ~0,003 a un hecho escueto y verificado (`as=d` frente a "¿cuánto vale as?") y lo descartaba. Como el banco del proyecto es chico y curado, se inyectan los 6 más relevantes sin corte. `min_reranker` lo vuelve a activar, solo para la inyección automática.
 5. **Si publicar falla, la propuesta vuelve a pendiente**, así no se pierde.
-6. **Los proyectos nativos de Hermes cuentan.** Si la conversación está dentro de un proyecto de Hermes (Desktop → Proyectos, `$HERMES_HOME/projects.db`), se usa su slug. Orden: `/project use` > proyecto de Hermes > `.hermes/project.yaml`. Los proyectos nativos son por perfil: dos perfiles comparten memoria cuando sus proyectos tienen el mismo slug (`asd`) y los dos lo tienen en `projects`. `"*"` en `projects` habilita cualquier proyecto.
+6. **Los proyectos nativos de Hermes cuentan.** Si la conversación está dentro de un proyecto de Hermes (Desktop → Proyectos, `$HERMES_HOME/projects.db`), se usa su slug. Orden: `/project use` > proyecto de Hermes > `.agora/project.yaml`. Los proyectos nativos son por perfil: dos perfiles comparten memoria cuando sus proyectos tienen el mismo slug (`asd`) y los dos lo tienen en `projects`. `"*"` en `projects` habilita cualquier proyecto.
 7. **El banco del proyecto guarda texto literal.** Al verificar, el plugin configura el banco con `retain_extraction_mode: verbatim` y `enable_observations: false`. En el modo por defecto, el LLM de Hindsight decide qué guardar: descartó `as=d` entero y agregó hechos derivados que nadie verificó ("Gaël propuso el hecho…").
 8. **Aviso en cada turno.** Cuando hay proyecto activo, el turno lleva una nota que dice que la memoria del proyecto se escribe con `project_memory_propose`. Sin esa nota, el agente usaba `hindsight_retain` o `memory`, que son privados: `as=d` terminó en `person-alice` y por eso aparecía en otros proyectos.
 

@@ -28,7 +28,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - Admin por persona: setting `admin_persons` (usuarios Unix); `admin_profiles` se mantiene por compatibilidad.
 - La cola ya se crea con permisos 660 (grupo común); falta decidir qué usuario corre Hindsight (§12).
 - `scripts/setup-profiles.sh` (entorno local de prueba, dos perfiles bajo un mismo usuario) **no se cambió**: ahí `{person}` juntaría los bancos de `alice` y `bob`.
-- Sin hacer: migrar los bancos `person-alice`/`person-bob` existentes.
+- 2026-12-06: se sacó lo que solo servía para Hermes original o para migrar (`spike/`, panel `desktop/` + `dashboard/` para el Desktop de Hermes, `migrate_private_banks.py`, `SPIKE.md`). Pytest del plugin en verde. Después: el plugin solo identifica por persona (`admin_persons`, `{person}`, autor y verificador = usuario Unix) y los bots se marcan con `ui_meta['agora']` (sin `hermes-bots`/`hermes-hub`). Pytest y `cargo test` en verde; **sin probar en vivo** crear/listar bots contra el gateway.
 
 ## Fase 2 + servidor MCP (2026-12-04)
 
@@ -57,7 +57,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - Hub: al conectarse al gateway anuncia `client.capabilities {server_requests: true}` (sin eso el gateway falla de entrada aprobaciones/clarify/secret). Revocar cierra las conexiones del dispositivo en ≤3 s. `hub pair` imprime un QR con `<HUB_PUBLIC_URL|http://HUB_ADDR>/#token=…`; la web lee `#token=`, inicia sesión y limpia el fragmento.
 - Despliegue: `deploy/hub@.service` + `deploy/README.md`.
 - Web: setup guiado de proyecto (modal), tarjetas clarify/secret (respuesta con frame JSON-RPC del mismo id), barra de estado (modo, tokens, contexto), tokens `--dark-*` para paleta oscura por proyecto, composer que crece en Firefox. El costo por chat no viene en `session.usage` del gateway; se muestra el del proyecto.
-- Plugin: `scripts/migrate_private_banks.py` (simulacro por defecto), `scripts/setup-profiles.sh` con `MODE=per-user`, `PROJECT_MEMORY_QUEUE_PATH`.
+- Plugin: `scripts/setup-profiles.sh` con `MODE=per-user`, `PROJECT_MEMORY_QUEUE_PATH`.
 
 ### MCP conectado al Hermes local (2026-12-04)
 - Estado del Hub en `~/.local/state/hermes-hub` (antes en un directorio temporal). Dispositivos: `browser-test`, `mcp-test`, `hermes-agent`.
@@ -114,7 +114,12 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 
 
 ## Pendientes y sin probar
-(Absorbe el antiguo `ToDo.md`.)
+(El plan de producto vive en `ToDo.md`; acá lo técnico sin probar.)
+
+### Instalador (`install.sh`, `installer/`)
+- [ ] Sin probar de punta a punta: falta publicar un release con `hub-linux-x86_64.tar.gz` (lo agrega `release.sh`) para la fase `rest`.
+- [ ] Sin probar: `hermes plugins install hindsight` con el venv de solo lectura, `hermes config set mcp_servers.hermes-ui.*`, `claude auth login` por SSH, la TUI en macOS (bash 3.2) y Arch sin TTY.
+- [ ] El QR toma la IP de Tailscale (100.x) o la primera global si no hay URL pública.
 
 ### Pruebas en vivo pendientes
 - [ ] Probar el replay con un corte a mitad de turno (`session.events.since`).
@@ -127,7 +132,6 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - [ ] Bot de proyecto leyendo `project-<slug>` y la UI de bots en navegador.
 
 ### Plugin `project-memory`
-- [ ] Migrar los bancos `person-alice` / `person-bob` al nombre por persona sin perder datos (script listo en `project_memory/scripts/migrate_private_banks.py`, falta correrlo con `--apply`).
 - [ ] Decidir qué usuario corre Hindsight (ruta común de la cola: `PROJECT_MEMORY_QUEUE_PATH` + grupo/setgid documentados en el README del plugin).
 
 ### Servidor `el servidor`
@@ -185,3 +189,39 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - Composer: modelo, esfuerzo (`session.mutate` `reasoning`), permiso (solo etiqueta) y uso del plan (`usage.plan_gauge`) bajo el prompt.
 - **Sin probar**: esfuerzo y plan_gauge contra el gateway real; arrastre de barras en pantalla; el release de punta a punta (ver resultado abajo); autoactualización desde GitHub; dictado (pendiente).
 - Release: `release.sh` ahora exporta `TAURI_SIGNING_PRIVATE_KEY` con el contenido de la clave (tauri-cli ignora `_PATH`) y `NO_STRIP=true` (sin eso `linuxdeploy` falla en CachyOS). Aviso de tauri-cli: «`__TAURI_BUNDLE_TYPE` not found»; el updater del AppImage podría no funcionar: **sin probar**.
+
+## Composer y chats: adjuntos, borradores y caché (web)
+
+- **Adjuntos**: ya no se inserta `[img 1]` en el texto (si se borraba o editaba, el adjunto se perdía en silencio y el prompt quedaba ensuciado). Ahora el adjunto vive solo como chip con miniatura y al enviar se agrega una línea `imgN: /ruta` por cada uno subido. Se puede enviar solo una imagen. Los mensajes enviados muestran la imagen (descarga con auth vía `/download`, cacheada por ruta).
+- **Borradores por chat** (`lib/drafts.ts`, localStorage): texto y adjuntos ya subidos; un adjunto en subida al cambiar de chat se pierde.
+- **Caché de conversaciones** (`lib/cache.ts`, IndexedDB, últimos 200 mensajes): el chat pinta desde caché y `sync()` reemplaza con el historial del hub (`session.resume` no admite «desde»). Se borra al eliminar el chat.
+- **Velocidad**: el mensaje del usuario ya se pintaba optimista y `send` solo espera `prompt.submit`; no hay refetch tras enviar (solo al reconectar). El render de markdown ya era incremental (`StreamRenderer`); se quitó una copia del arreglo en `tool.complete`. Más aire entre el último mensaje y el prompt; íconos del header y del composer centrados con tamaño fijo.
+- Sin probar: todo en navegador real/Tauri/Android (solo `npm run check` y `npm test`); pegado de imágenes, caché con IndexedDB real y alineación visual.
+
+## Pizarra como tipo de chat, editor de imágenes y estilo por proyecto
+- **Pizarra** es un tipo de chat integrado (`pizarra`, modo `button`) en el desplegable «Nuevo»; se sacó el botón y el overlay de la barra derecha. Cada chat tiene su propia pizarra (archivo `wb-<view_id>.json`); el nodo de layout `whiteboard` la dibuja. El agente la lee y edita por MCP con `view=<su view id>`: `wb_get`, `wb_add_shape`, `wb_add_text`, `wb_update`, `wb_delete`, `wb_clear` (también aceptan `project`), con cambios en vivo (`hub.wb.changed`).
+- **Editor de imágenes** `web/src/lib/wb/ImageEditor.svelte` (lápiz, flecha, rectángulo, elipse, texto, recorte, exportar PNG) sobre el modelo `Board`. Props `{src, onsave(blob), oncancel?}`. Todavía no está cableado al composer.
+- **Estilo por proyecto**: `project_set_style` guarda en `theme.json` las claves `$css` (CSS anidado bajo `div.app`), `$layout` (`left/right/header` en false ocultan), `$bg` (imagen de fondo) y `$regions` (`top`/`bottom`, nodos de layout con widgets). CSS validado en Hub (`ui::css_check`) y otra vez en la web (`safeCss`): sin `@import`, `@font-face`, `<`, ni `url()` externo (solo `data:image/png|jpeg|webp|gif` o rutas `/…` del Hub). Los tokens también pasan por `css_check`. `project_set_theme` con `merge:false` conserva los `$…`.
+- Tests: Hub (`css_and_style`, `wb` update/delete) y web (`theme`, `drawEl`) en verde.
+- **Sin probar**: la pizarra de un chat con el agente real (haiku) y el dibujo en vivo; `ImageEditor` en navegador (pointer, recorte y exportación); CSS anidado en el WebKitGTK del shell y en Android; regiones con widgets; posición de la barra lateral (solo se puede ocultar, no mover); shell/APK no recompilados.
+
+## Conexión persistente, QR y márgenes en Android (shell)
+
+- El token del Hub se guarda ahora en tres lugares (puente nativo de Android con SharedPreferences, `localStorage` y cookie de respaldo); la dirección del Hub también va a SharedPreferences en Android. `hub.svelte.ts` reconecta de inmediato al volver a la app o recuperar la red.
+- Android: el launcher tiene el botón «Escanear QR de emparejamiento» (Google Code Scanner, necesita Google Play Services); el QR de `hub pair` trae `http://host:puerto/#token=…` y la web toma el token del fragmento. En escritorio se pega el enlace.
+- Android: `MainActivity` aplica los insets (barras, recorte, teclado) como padding de la raíz.
+- Verificado: `npm run check` (solo el error previo de `expr.test.ts`), `npm test`, `cargo tauri build --no-bundle`.
+- Sin probar: persistencia tras matar la app, escaneo del QR y márgenes en un dispositivo real; escritorio no tiene puente nativo, solo la cookie/localStorage de respaldo.
+
+## Instalador con TUI (sin versionar)
+- `install.sh` (bootstrap: baja el repo y `gum` a una carpeta temporal) → `installer/tui.sh` (preguntas, `answers.env`) → `installer/run.sh base|rest` en el destino, como root y sin interacción → `installer/persona.sh` por persona. Guía: `docs/INSTALAR.md`.
+- Modos Local y SSH (ControlMaster: una sola conexión). La contraseña de sudo se pide una vez y viaja por stdin a `sudo -S`. Entre las fases, `claude auth login` interactivo como el anfitrión.
+- Hermes con instalación propia: clon fijado + `uv sync` en `/opt/hermes-agora/venv` y wrapper `/usr/local/bin/hermes`. Antes se borra todo Hermes previo de todos los usuarios.
+- Probado en contenedores: `detect.sh` y la fase `base` en Debian 13, Ubuntu 24.04 y Arch (Claude Code necesita `--allow-scripts` con npm nuevo); el paso Hermes en Debian 13 (Python 3.14, que exige el lockfile, `hermes --version` y `config set` como usuario). Sin probar: Hindsight, Hub, personas y emparejado (ver «Pendientes»).
+
+## v0.2.0-rc1: Agora-CLI y miembros por proyecto
+- **Agora-CLI mínimo** (`installer/agora`, lo instala `run.sh` en `/usr/local/bin/agora`): `status`, `pair <nombre>`, `devices`, `revoke <nombre>`, `version`. Corre como la persona y lee `~/.config/hermes-hub/<puerto>.env`. `release.sh` le sube la versión.
+- **Miembros y admin en el marcador** `.agora/project.yaml` (reemplaza a `.hermes/project.yaml`, sin migración): `project`, `admin`, `members: [..]`. Agora-Hub lo escribe con `hub.project.mark` (admin = `$USER` del Hub) cuando la web crea un proyecto con carpeta o le asocia una; si ya existe no lo toca. Plugin-Agora: una persona usa el proyecto si es miembro/admin o el perfil lo tiene en `projects`; verifica el admin del marcador o quien esté en `admin_persons`. El instalador ya no pone a cada persona en `admin_persons`.
+- **Pre-releases**: `release.sh X.Y.Z-rcN` publica con `--prerelease` (las apps, que miran `/releases/latest`, no se actualizan a una rc). `HERMES_RELEASE=vX.Y.Z-rcN` hace que el instalador baje el Hub de ese tag.
+- Tests: plugin 17, Hub 25, web 33 en verde; `npm run check` con el error previo de `node:fs`.
+- **Sin probar**: que `projects.create` devuelva `project.slug` igual al slug de `projects.db` (si no, el marcador no coincide con el proyecto nativo); sumar miembros (hoy se edita el archivo a mano); persona de otro Hub accediendo a la carpeta (ver «Invitación»).
