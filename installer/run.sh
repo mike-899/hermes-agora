@@ -61,8 +61,9 @@ purge() {
 
 deps() {
   case $(. /etc/os-release; echo " $ID $ID_LIKE ") in
-    *" arch "*) pacman -Syu --needed --noconfirm curl ca-certificates git tar gzip xz nodejs npm sudo ;;
-    *) apt-get update -q && apt-get install -yq curl ca-certificates git tar gzip xz-utils nodejs npm sudo ;;
+    # Node solo si falta npm: un Node de otra fuente (NodeSource, que trae su npm) choca con el paquete npm de la distro.
+    *" arch "*) pacman -Syu --needed --noconfirm curl ca-certificates git tar gzip xz sudo $(command -v npm >/dev/null || echo nodejs npm) ;;
+    *) apt-get update -q && apt-get install -yq curl ca-certificates git tar gzip xz-utils sudo $(command -v npm >/dev/null || echo nodejs npm) ;;
   esac
   if ! command -v uv >/dev/null; then
     curl -fsSL https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
