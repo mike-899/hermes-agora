@@ -3,7 +3,7 @@
 //   mcp_servers:
 //     hermes-ui:
 //       url: http://127.0.0.1:7001/mcp
-//       headers: { Authorization: "Bearer ${HERMES_HUB_TOKEN}" }   # token de `hub pair hermes-agent`
+//       headers: { Authorization: "Bearer ${AGORA_HUB_TOKEN}" }   # token de `hub pair hermes-agent`
 // Hermes no le pasa al servidor la sesión que llama, así que las herramientas reciben `project` explícito.
 use crate::{files, ui, upstream::Upstream, views};
 use anyhow::{bail, Context, Result};
@@ -78,6 +78,7 @@ fn tools() -> Value {
          "inputSchema": s(json!({"project": project, "id": {"type": "string"}, "title": {"type": "string"}, "description": {"type": "string"},
                                  "template": {"type": "string"}, "schema": {"type": "object"}, "defaults": {"type": "object"},
                                  "permissions": {"type": "array", "items": {"type": "string", "enum": ["download", "secrets", "view", "mcp", "store"]}},
+                                 "mcp_tools": {"type": "array", "items": {"type": "string"}, "description": "Herramientas que hermes.mcp puede llamar (obligatorio declararlas; el usuario las aprueba). Por defecto ninguna."},
                                  "global": {"type": "boolean", "description": "true = disponible en todos los proyectos"}}),
                          &["project", "id", "template"])},
         {"name": "widget_delete", "description": "Borra un widget del proyecto (o global con project=_global).",
@@ -154,7 +155,7 @@ async fn one(ctx: &Ctx<'_>, m: Value) -> Option<Value> {
         "initialize" => Ok(json!({
             "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL),
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "hermes-hub", "version": env!("CARGO_PKG_VERSION")},
+            "serverInfo": {"name": "agora-hub", "version": env!("CARGO_PKG_VERSION")},
             "instructions": "Herramientas de la interfaz de Hermes: tema por proyecto, widgets paramétricos reutilizables y acceso a los otros chats del proyecto. Widgets ya incluidos (widget_list): descargar (ofrece un archivo para bajar), secrets (pide variables/API keys al usuario sin que pasen por el chat), graficador (barras, torta, velas, líneas y funciones 2D/3D con sliders) y diagramador (diagramas SVG con sliders y checkboxes). Los archivos que el usuario sube o pega llegan como líneas `img1: /ruta` al final del mensaje, referidas en el texto como [img 1]; léelos desde esa ruta."
         })),
         "ping" => Ok(json!({})),

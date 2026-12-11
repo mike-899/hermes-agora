@@ -15,6 +15,8 @@ export type WidgetDef = {
   version?: number
   scope?: string
   permissions?: string[]
+  /** Herramientas MCP declaradas; el Hub solo deja llamar estas y solo si el usuario aprobó el widget. */
+  mcp_tools?: string[]
 }
 
 export type WidgetSpec = { id: string; params?: Record<string, unknown> }
@@ -104,6 +106,9 @@ export type WidgetTools = {
   storeSet: (key: string, value: unknown) => Promise<unknown>
   /** Solo en el shell Tauri de escritorio: pide confirmación nativa en cada llamada (shell/src-tauri/src/system.rs). */
   system: (action: string, args: unknown) => Promise<unknown>
+  /** Aprobación guardada en el Hub (no en el navegador). `approve` la registra allá y actualiza `approved`. */
+  approved?: boolean
+  approve?: () => Promise<void>
 }
 
 const no = (what: string) => () => Promise.reject(new Error(`${what} no disponible acá`))
@@ -158,19 +163,9 @@ export function sandboxDoc(html: string, scripts: string[], params: unknown, var
 <body>${html}<script>${inScript(boot)}</script>${scripts.map((c) => `<script>run((hermes,root)=>{${inScript(c)}\n})</script>`).join('')}`
 }
 
-const LS = 'hw-ok:'
 const extra = (def: WidgetDef) => (def.permissions ?? []).filter((p) => p !== 'send')
-// La aprobación vale para ese contenido exacto: si el agente cambia la plantilla sin subir la versión, se vuelve a pedir.
-const hash = (s: string) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7).toString(36)
-const okKey = (def: WidgetDef) => `${LS}${def.scope ?? ''}:${def.id}:${def.version ?? 0}:${hash(def.template)}:${[...extra(def)].sort().join(',')}`
-const approved = (def: WidgetDef) => {
-  if (def.scope === '_builtin' || !extra(def).length) return true
-  try {
-    return localStorage.getItem(okKey(def)) === '1'
-  } catch {
-    return false
-  }
-}
+// Quién aprobó qué lo decide el Hub (por contenido exacto del widget); acá solo se consulta.
+const approved = (def: WidgetDef, t: WidgetTools) => def.scope === '_builtin' || (!extra(def).length && !def.mcp_tools?.length) || !!t.approved
 
 const themeVars = (host: HTMLElement) => {
   const cs = getComputedStyle(host)
@@ -206,7 +201,7 @@ function runNative(root: ShadowRoot, scripts: string[], params: Record<string, u
 }
 
 function runSandboxed(host: HTMLElement, shadow: ShadowRoot, html: string, scripts: string[], params: Record<string, unknown>, onPrompt: (t: string) => void, tools: WidgetTools, def: WidgetDef, again: () => void) {
-  const ok = approved(def)
+  const ok = approved(def, tools)
   const granted = new Set(['send', ...(ok ? extra(def) : [])])
   const frame = document.createElement('iframe')
   frame.sandbox.add('allow-scripts') // sin allow-same-origin
@@ -247,14 +242,11 @@ function runSandboxed(host: HTMLElement, shadow: ShadowRoot, html: string, scrip
   if (!ok) {
     const bar = document.createElement('div')
     bar.className = 'hw-err'
-    bar.append(`Este widget pide permiso para: ${extra(def).join(', ')}. `)
+    bar.append(`Este widget pide permiso para: ${[...extra(def), ...(def.mcp_tools ?? []).map((m) => `mcp:${m}`)].join(', ')}. `)
     const b = document.createElement('button')
     b.textContent = 'Permitir'
     b.onclick = () => {
-      try {
-        localStorage.setItem(okKey(def), '1')
-      } catch {}
-      again()
+      tools.approve?.().then(again, (e) => (b.title = String(e?.message ?? e)))
     }
     bar.append(b)
     nodes.push(bar)

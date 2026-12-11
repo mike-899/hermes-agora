@@ -7,6 +7,10 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
 /// Lo que un widget con script puede pedir; `send` (mandar al chat) lo tiene siempre. El usuario aprueba el resto.
+/// Herramientas MCP que un widget puede llegar a pedir. Sin widget_save/chattype_save/secrets_delete: un widget no puede
+/// reescribirse a sí mismo ni a otros. Cada widget declara cuáles usa (`mcp_tools`) y el usuario las aprueba.
+pub const WIDGET_TOOLS: &[&str] = &["project_get_theme", "widget_list", "widget_get", "chats_list", "chats_read", "chats_send",
+    "chattype_list", "chattype_get", "view_get", "view_patch"];
 const PERMS: &[&str] = &["download", "secrets", "view", "mcp", "store"];
 
 pub const GLOBAL: &str = "_global";
@@ -66,7 +70,11 @@ pub fn mark(project: &str, dir: &str, me: &str) -> Result<Value> {
     }
     let f = Path::new(dir).join(".agora/project.yaml");
     if f.exists() {
-        return Ok(json!({"created": false}));
+        // Devuelve el marcador existente para que la web muestre admin y miembros.
+        let t = std::fs::read_to_string(&f).unwrap_or_default();
+        let v = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(':')).map(|x| x.trim().to_string());
+        let members: Vec<String> = v("members").map(|m| m.trim_matches(['[', ']']).split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+        return Ok(json!({"created": false, "project": v("project"), "admin": v("admin"), "members": members}));
     }
     std::fs::create_dir_all(f.parent().unwrap())?;
     std::fs::write(&f, format!("project: {project}\nadmin: {me}\nmembers: [{me}]\n"))?;
@@ -290,6 +298,10 @@ pub fn widget_save(state: &Path, scope: &str, w: &Value) -> Result<Value> {
     if !permissions.as_array().is_some_and(|a| a.iter().all(|p| p.as_str().is_some_and(|p| PERMS.contains(&p)))) {
         bail!("permissions: lista con valores de {PERMS:?}");
     }
+    let mcp_tools = w.get("mcp_tools").cloned().unwrap_or(json!([]));
+    if !mcp_tools.as_array().is_some_and(|a| a.iter().all(|p| p.as_str().is_some_and(|p| WIDGET_TOOLS.contains(&p)))) {
+        bail!("mcp_tools: lista con valores de {WIDGET_TOOLS:?}");
+    }
     let path = widget_path(state, scope, id);
     let prev = read_json(&path);
     let version = prev.as_ref().and_then(|p| p["version"].as_u64()).unwrap_or(0) + 1;
@@ -302,6 +314,7 @@ pub fn widget_save(state: &Path, scope: &str, w: &Value) -> Result<Value> {
         "schema": schema,
         "defaults": defaults,
         "permissions": permissions,
+        "mcp_tools": mcp_tools,
         "version": version,
     });
     write_json(&path, &v)?;
@@ -406,6 +419,59 @@ pub fn store_set(state: &Path, project: &str, id: &str, key: &str, value: Value)
     Ok(m)
 }
 
+// ---- Aprobación de widgets (por persona: vive en el estado de este Hub) ----
+// La aprobación vale para el contenido exacto: hash de plantilla + permisos + herramientas MCP declaradas.
+
+fn str_list(w: &Value, k: &str) -> Vec<String> {
+    let mut v: Vec<String> = w[k].as_array().map_or(vec![], |a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+    v.sort();
+    v
+}
+
+/// Un widget necesita aprobación si pide algo más que `send` o declara herramientas MCP. Los `_builtin` (código del Hub) no.
+fn needs_approval(w: &Value) -> bool {
+    w["scope"] != "_builtin" && (str_list(w, "permissions").iter().any(|p| p != "send") || !str_list(w, "mcp_tools").is_empty())
+}
+
+fn approval_key(w: &Value) -> String {
+    use sha2::{Digest, Sha256};
+    let body = json!([w["scope"], w["id"], w["template"], str_list(w, "permissions"), str_list(w, "mcp_tools")]).to_string();
+    format!("{}:{}:{}", w["scope"].as_str().unwrap_or(""), w["id"].as_str().unwrap_or(""), &format!("{:x}", Sha256::digest(body))[..24])
+}
+
+fn approvals_path(state: &Path) -> PathBuf {
+    state.join("widget-approvals.json")
+}
+
+fn is_approved(state: &Path, w: &Value) -> bool {
+    !needs_approval(w) || read_json(&approvals_path(state)).is_some_and(|m| m[approval_key(w)] == true)
+}
+
+pub fn approval_get(state: &Path, project: &str, id: &str) -> Result<Value> {
+    let w = widget_get(state, project, id)?;
+    Ok(json!({"approved": is_approved(state, &w), "mcp_tools": str_list(&w, "mcp_tools")}))
+}
+
+pub fn approval_set(state: &Path, project: &str, id: &str, approved: bool) -> Result<Value> {
+    let w = widget_get(state, project, id)?;
+    let mut m = read_json(&approvals_path(state)).filter(Value::is_object).unwrap_or(json!({}));
+    if approved { m[approval_key(&w)] = json!(true) } else { m.as_object_mut().unwrap().remove(&approval_key(&w)); }
+    write_json(&approvals_path(state), &m)?;
+    approval_get(state, project, id)
+}
+
+/// Chequeo de `hub.mcp.call`: el widget debe estar aprobado y la herramienta tiene que estar en lo que declaró y se aprobó.
+pub fn widget_may_call(state: &Path, project: &str, id: &str, tool: &str) -> Result<()> {
+    let w = widget_get(state, project, id)?;
+    if !WIDGET_TOOLS.contains(&tool) || !str_list(&w, "mcp_tools").iter().any(|t| t == tool) {
+        bail!("el widget no declara la herramienta {tool}");
+    }
+    if !is_approved(state, &w) {
+        bail!("el widget no está aprobado");
+    }
+    Ok(())
+}
+
 pub fn widget_delete(state: &Path, scope: &str, id: &str) -> Result<bool> {
     need(scope, "proyecto")?;
     need(id, "id de widget")?;
@@ -419,6 +485,23 @@ pub fn widget_delete(state: &Path, scope: &str, id: &str) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn approval_and_mcp_allowlist() {
+        use super::*;
+        let d = std::env::temp_dir().join(format!("hub-appr-{}", std::process::id()));
+        let w = |t: &str, tools: Value| json!({"id": "w", "template": t, "permissions": ["mcp"], "mcp_tools": tools});
+        widget_save(&d, "p", &w("<b>1</b>", json!(["chats_list"]))).unwrap();
+        assert!(widget_save(&d, "p", &w("x", json!(["widget_save"]))).is_err());
+        assert_eq!(approval_get(&d, "p", "w").unwrap()["approved"], false);
+        assert!(widget_may_call(&d, "p", "w", "chats_list").is_err()); // sin aprobar
+        approval_set(&d, "p", "w", true).unwrap();
+        assert!(widget_may_call(&d, "p", "w", "chats_list").is_ok());
+        assert!(widget_may_call(&d, "p", "w", "chats_send").is_err() && widget_may_call(&d, "p", "w", "widget_save").is_err());
+        widget_save(&d, "p", &w("<b>2</b>", json!(["chats_list"]))).unwrap(); // contenido nuevo: hay que reaprobar
+        assert_eq!(approval_get(&d, "p", "w").unwrap()["approved"], false);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn mark_writes_marker_once() {
         use super::*;
         let d = std::env::temp_dir().join(format!("hub-mark-{}", std::process::id()));
@@ -426,7 +509,8 @@ mod tests {
         let dir = d.to_str().unwrap();
         assert_eq!(mark("nube", dir, "bob").unwrap()["created"], true);
         assert_eq!(std::fs::read_to_string(d.join(".agora/project.yaml")).unwrap(), "project: nube\nadmin: bob\nmembers: [bob]\n");
-        assert_eq!(mark("nube", dir, "alice").unwrap()["created"], false);
+        let r = mark("nube", dir, "alice").unwrap();
+        assert_eq!((r["created"].clone(), r["admin"].clone(), r["members"].clone()), (json!(false), json!("bob"), json!(["bob"])));
         assert!(mark("nube", "relativa", "bob").is_err() && mark("nube", dir, "a b").is_err());
         let _ = std::fs::remove_dir_all(&d);
     }

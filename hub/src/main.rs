@@ -1,6 +1,6 @@
 // Hub de Hermes Desktop (docs/hermes-desktop/PLAN.md §4.1).
 // Uso:  hub serve | hub pair <dispositivo> | hub revoke <dispositivo> | hub devices
-// Entorno: HUB_ADDR (127.0.0.1:7001; en el servidor la IP de Tailscale), HUB_STATE (~/.local/state/hermes-hub),
+// Entorno: HUB_ADDR (127.0.0.1:7001; en el servidor la IP de Tailscale), HUB_STATE (~/.local/state/agora-hub),
 //          HUB_WEB (../web/build), HERMES_BIN (hermes).
 mod bots;
 mod commons;
@@ -61,7 +61,7 @@ fn allowed_call(m: &str, params: &Value) -> bool {
 fn state_dir() -> PathBuf {
     std::env::var_os("HUB_STATE").map(PathBuf::from).unwrap_or_else(|| {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| ".".into());
-        home.join(".local/state/hermes-hub")
+        home.join(".local/state/agora-hub")
     })
 }
 
@@ -280,6 +280,8 @@ fn hub_method(state: &Path, m: &str, p: &Value) -> Result<Value> {
         "widget.get" => ui::widget_get(state, s("project"), s("id")),
         "widget.list" => ui::widget_list(state, s("project"), s("query")),
         "secrets.submit" => files::secrets_write(state, p.get("vars").and_then(Value::as_object).context("faltan vars")?),
+        "widget.approval.get" => ui::approval_get(state, s("project"), s("id")),
+        "widget.approval.set" => ui::approval_set(state, s("project"), s("id"), p["approved"].as_bool().unwrap_or(false)),
         "widget.store.get" => ui::store_get(state, s("project"), s("id")),
         "widget.store.set" => ui::store_set(state, s("project"), s("id"), s("key"), p.get("value").cloned().unwrap_or(Value::Null)),
         "preview.get" => preview_get(s("file")),
@@ -299,16 +301,9 @@ fn hub_method(state: &Path, m: &str, p: &Value) -> Result<Value> {
     }
 }
 
-/// Herramientas MCP que un widget (aprobado por el usuario) puede llamar. Sin widget_save/chattype_save/secrets_delete:
-/// un widget no puede reescribirse a sí mismo ni a otros.
-const WIDGET_TOOLS: &[&str] = &["project_get_theme", "widget_list", "widget_get", "chats_list", "chats_read", "chats_send",
-    "chattype_list", "chattype_get", "view_get", "view_patch"];
-
 async fn widget_mcp(app: &App, p: &Value) -> Result<Value> {
     let name = p["name"].as_str().unwrap_or("");
-    if !WIDGET_TOOLS.contains(&name) {
-        bail!("un widget no puede usar la herramienta {name}");
-    }
+    ui::widget_may_call(&app.state, p["project"].as_str().unwrap_or(""), p["id"].as_str().unwrap_or(""), name)?;
     mcp::call(&mcp::Ctx { state: &app.state, up: &app.up, events: &app.events, device: "" }, name, &p["args"]).await
 }
 
@@ -385,7 +380,7 @@ mod tests {
 
     #[test]
     fn widgets_cannot_edit_widgets() {
-        assert!(!WIDGET_TOOLS.iter().any(|t| t.ends_with("_save") || t.ends_with("_delete")));
+        assert!(!ui::WIDGET_TOOLS.iter().any(|t| t.ends_with("_save") || t.ends_with("_delete")));
     }
 
     #[test]

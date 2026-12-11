@@ -81,3 +81,15 @@ it2('los widgets _builtin corren nativos en el shadow DOM', () => {
   ex2(host.shadowRoot!.querySelector('iframe')).toBeNull()
   ex2(host.shadowRoot!.getElementById('n')!.textContent).toBe('6')
 })
+
+it2('la aprobación viene del Hub (tools.approved), no de localStorage', () => {
+  const def = { id: 'w', version: 1, permissions: ['mcp'], mcp_tools: ['chats_list'], template: '<b>x</b><script>1</script>' } as any
+  const mk = () => document.createElement('div')
+  localStorage.setItem('hw-ok:anything', '1')
+  const a = mk()
+  renderInto(a, def, { id: 'w' }, () => {}, undefined, { approved: false } as any)
+  ex2(a.shadowRoot!.textContent).toContain('mcp:chats_list')
+  const b = mk()
+  renderInto(b, def, { id: 'w' }, () => {}, undefined, { approved: true } as any)
+  ex2(b.shadowRoot!.textContent).not.toContain('Permitir')
+})

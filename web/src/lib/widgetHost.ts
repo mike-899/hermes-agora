@@ -12,7 +12,8 @@ const tauri = (globalThis as any).__TAURI_INTERNALS__ as { invoke?: (cmd: string
 const system = (widget: string) => (action: string, args: unknown) =>
   tauri?.invoke ? tauri.invoke('system', { widget, action, args }) : Promise.reject(new Error('hermes.system solo está en la app de escritorio'))
 
-const toolsFor = (project: string, id: string): WidgetTools => ({
+const toolsFor = (project: string, id: string, approved: boolean): WidgetTools => {
+  const t: WidgetTools = {
   download,
   secrets: (vars) => hub.call('hub.secrets.submit', { vars }),
   viewGet: () => views.current?.state ?? null,
@@ -20,11 +21,18 @@ const toolsFor = (project: string, id: string): WidgetTools => ({
     if (!views.current) throw new Error('este chat no tiene vista')
     return hub.call('hub.view.patch', { view_id: views.current.view_id, ops })
   },
-  mcp: (name, args) => hub.call('hub.mcp.call', { name, args }),
+  mcp: (name, args) => hub.call('hub.mcp.call', { name, args, project, id }),
   storeGet: () => hub.call('hub.widget.store.get', { project, id }),
   storeSet: (key, value) => hub.call('hub.widget.store.set', { project, id, key, value }),
-  system: system(id)
-})
+  system: system(id),
+  approved,
+  approve: async () => {
+    await hub.call('hub.widget.approval.set', { project, id, approved: true })
+    t.approved = true
+  }
+  }
+  return t
+}
 
 const cache = new Map<string, Promise<WidgetDef>>()
 const mounted = new Set<HTMLElement>()
@@ -67,8 +75,12 @@ export function widgetHost(node: HTMLElement, opts: Opts) {
         renderInto(el, null, spec, current.onPrompt, 'sin proyecto activo')
         continue
       }
-      get(current.project, spec.id).then(
-        (def) => el.isConnected && renderInto(el, def, spec, current.onPrompt, undefined, toolsFor(current.project!, spec.id)),
+      const project = current.project
+      get(project, spec.id).then(
+        async (def) => {
+          const ap = await hub.call('hub.widget.approval.get', { project, id: spec.id }).then((r: any) => !!r.approved, () => false)
+          if (el.isConnected) renderInto(el, def, spec, current.onPrompt, undefined, toolsFor(project, spec.id, ap))
+        },
         (e) => el.isConnected && renderInto(el, null, spec, current.onPrompt, e.message)
       )
     }
