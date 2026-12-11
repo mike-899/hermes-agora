@@ -98,7 +98,12 @@ project_edit() { # project_edit add|remove <carpeta|slug> <persona>
 need_root() { [ "$(id -u)" = 0 ] || { echo "Esto es solo para el anfitrión: corré con sudo." >&2; exit 1; }; }
 host_user() { echo "${SUDO_USER:-root}"; }
 # Puertos: anfitrión 7001, commons 7002, el resto desde 7003; el nuevo toma el primero libre.
-free_port() { local p=7003; while ls /home/*/.config/agora-hub/$p.env /root/.config/agora-hub/$p.env >/dev/null 2>&1; do p=$((p+1)); done; echo $p; }
+# Puerto libre: sin .env de ningún usuario y sin nada escuchando (antes un `ls` con una ruta faltante daba siempre 7003).
+port_used() {
+  local h; for h in $(getent passwd | cut -d: -f6 | sort -u); do [ -e "$h/.config/agora-hub/$1.env" ] && return 0; done
+  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}
+free_port() { local p=7003; while port_used $p; do p=$((p+1)); done; echo $p; }
 as_user() { local u=$1 uid; uid=$(id -u "$u"); shift
   runuser -u "$u" -- env -i HOME="$(getent passwd "$u" | cut -d: -f6)" USER="$u" LOGNAME="$u" PATH=/usr/local/bin:/usr/bin:/bin \
     XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus "$@"; }

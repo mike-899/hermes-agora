@@ -37,6 +37,7 @@ preflight() {
   command -v systemctl >/dev/null || { echo "Hace falta systemd."; exit 1; }
   [ "$(uname -m)" = x86_64 ] || { echo "Solo x86_64 por ahora."; exit 1; }
   id "$HOST_USER" >/dev/null
+  [ "$HOST_USER" != root ] || { echo "El anfitrión tiene que ser un usuario común con sudo, no root."; exit 1; }
   local avail; avail=$(df -BG --output=avail "$(dirname "$OPT")" | tail -1 | tr -dc 0-9)
   [ "${avail:-0}" -ge 6 ] || { echo "Hace falta al menos 6 GB libres en $(dirname "$OPT") (hay ${avail:-0} GB)."; exit 1; }
   local p seen=" $HOST_USER "

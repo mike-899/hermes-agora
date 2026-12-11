@@ -67,3 +67,25 @@ Memoria y aislamiento entre personas, bots, pizarra con agente, widgets y su all
 | `hub@.service` en contenedor | Sin cambiar las directivas; comentario con el drop-in para contenedores. Sin probar |
 
 Tests: Hub 26, web 34, plugin 17 (+1 saltado), shell `rutas_sensibles`. **Falta**: repetir las pruebas 3, 4 y 5 en pantalla con un Hub real para verificar los arreglos de la web, y las pruebas 1 y 4 completas.
+
+## Re-prueba sobre v0.2.0-rc2 publicada (2026-12-10)
+
+Hub del release real (`HERMES_RELEASE=v0.2.0-rc2`), instalador de `main`, Docker, turnos con `claude-haiku-5-5`.
+
+| Área | Antes | rc2 |
+|---|---|---|
+| Web: Funcionalidad / Estética / Responsive / Accesibilidad / Primer uso | 7 / 7 / 5 / 6 / 4 | 8 / 8 / 7 / 8 / 7 |
+| Instalador: Funcionalidad / Robustez / Practicidad | 5-6 / 4-5 / 4-7 | 6 / 7 / 6 (parcial, ver abajo) |
+
+**Verificado OK**: U1, U2, U3, M1 (haiku en UI y gateway), C1, C3 (también a mitad de turno), C4, P1, corte de red (detecta a ~27 s y reconecta), «Deteniendo…» inmediato, esfuerzo por chat, borrar chat, trampa y foco visible; Node 20 → 22 en Debian, puerto ocupado, nombres inválidos, Hindsight en CPU, verify contra el release real, turno con haiku por WS, `agora status` con `su -`, miembros (admin vs no admin), `agora user add/remove`, reinstalar encima con todo corriendo. `hub@.service` arrancó sin drop-in en Debian 13 (en Debian 12 dio 218/CAPABILITIES).
+
+**Arreglado después de rc2** (en `main`, sin release): el anfitrión no puede ser `root`; `agora user add` asignaba siempre el puerto 7003 (`free_port`).
+
+**Sigue fallando o nuevo**:
+- C2 (media): a 360 px la burbuja con imagen mide 427 px; falta `min-width: 0` en el contenedor de mensajes (`+page.svelte`).
+- Cambiar modelo y esfuerzo seguido al crear el chat da `revision_conflict` crudo (media).
+- Editor de imagen: el campo Texto no recibe foco tras el clic en el lienzo (media).
+- Home y pizarra siguen usando `prompt()`, bloqueado en el shell (media).
+- Menores: Menús sin fondo ni título; textos en inglés en Plugins; un chat nuevo no aparece en la lista hasta recargar; «Tipos de chat» de 30 px; la bienvenida sigue con proyectos existentes; `agora project <slug>` no resuelve un proyecto sin chats ni para un miembro.
+
+**Sin probar todavía**: memoria y aislamiento entre personas (Hindsight no arrancó en el contenedor de la web), bots, widgets, commons, S1 con haiku, Firefox, shell de escritorio y Android, Ubuntu en rc2.

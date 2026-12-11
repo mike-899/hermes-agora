@@ -115,7 +115,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 
 ## Pendientes y sin probar
 ### QA en Docker y arreglos (2026-12-10, sin versionar)
-- Reporte, notas y estado de cada arreglo en [`QA.md`](QA.md). Instalador probado de punta a punta en Arch (Docker) con haiku, incluida la reinstalación encima. Arreglos de la web **sin verificar en pantalla** contra un Hub real.
+- Reporte, notas y estado de cada arreglo en [`QA.md`](QA.md). Instalador probado de punta a punta en Arch (Docker) con haiku, incluida la reinstalación encima. Re-prueba sobre v0.2.0-rc2 publicada: la mayoría de los arreglos verificados; quedan C2, `revision_conflict`, foco del Texto del editor, `prompt()` en Home/pizarra y menores (ver `QA.md`). Sin probar: memoria entre personas, bots, widgets, commons.
 
 ### Renombre, Agora-CLI y seguridad (sin versionar)
 - Renombre: `project_memory/` → `plugin_agora/` (plugin `agora`, herramientas `agora_recall/propose/status`, `AGORA_*`), `hermes-hub` → `agora-hub` (crate, `~/.config/agora-hub/`, asset `agora-hub-linux-x86_64.tar.gz`), «Hermes Agora» → «Agora». Se mantienen `app.hermes.shell`, la URL del repo y la clave del updater.
