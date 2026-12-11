@@ -37,6 +37,25 @@ preflight() {
   command -v systemctl >/dev/null || { echo "Hace falta systemd."; exit 1; }
   [ "$(uname -m)" = x86_64 ] || { echo "Solo x86_64 por ahora."; exit 1; }
   id "$HOST_USER" >/dev/null
+  local avail; avail=$(df -BG --output=avail "$(dirname "$OPT")" | tail -1 | tr -dc 0-9)
+  [ "${avail:-0}" -ge 6 ] || { echo "Hace falta al menos 6 GB libres en $(dirname "$OPT") (hay ${avail:-0} GB)."; exit 1; }
+  local p seen=" $HOST_USER "
+  for p in commons $PERSONAS; do
+    [ "$p" = commons ] && [ "$COMMONS" != 1 ] && continue
+    printf '%s' "$p" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || { echo "Nombre de persona inválido: $p"; exit 1; }
+    case " $PERSONAS " in *" commons "*|*" root "*) echo "Nombre reservado en las personas: commons y root"; exit 1 ;; esac
+    case $seen in *" $p "*) echo "Persona repetida: $p"; exit 1 ;; esac
+    seen="$seen$p "
+    ! id "$p" >/dev/null 2>&1 || echo "Aviso: el usuario $p ya existe; se reutiliza."
+  done
+}
+
+# Puertos del Hub y de Hindsight libres (después de la purga: así lo nuestro de antes ya no cuenta).
+ports() {
+  local n=0 p; for p in $(all_personas); do n=$((n+1)); done
+  for p in $(seq 7001 $((7000+n))) 8888; do
+    if (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null; then echo "El puerto $p está ocupado por otro programa; liberalo y reintentá."; exit 1; fi
+  done
 }
 
 purge() {
@@ -47,12 +66,17 @@ purge() {
     [ -d "$h" ] || continue
     u=$(stat -c %U "$h")
     if id "$u" >/dev/null 2>&1 && [ -S "/run/user/$(id -u "$u")/bus" ]; then
-      as "$u" systemctl --user disable --now 'hub@*' hermes-gateway.service 2>/dev/null || true
+      as "$u" systemctl --user stop 'hub@*' hermes-gateway.service 2>/dev/null || true
+      as "$u" systemctl --user disable 'hub@*' hermes-gateway.service 2>/dev/null || true
     fi
-    pkill -u "$u" -f 'hermes_cli|bin/hermes |hermes gateway|hindsight-api|/hub serve' 2>/dev/null || true
-    rm -rf "$h/.hermes" "$h/.local/bin/hermes" "$h/.local/bin/hub" "$h/.config/hermes-hub" "$h"/.local/state/hermes-hub* \
+    # Al anfitrión no se le termina la sesión (es la de quien instala).
+    [ "$u" = root ] || [ "$u" = "$HOST_USER" ] || loginctl terminate-user "$u" 2>/dev/null || true
+    pkill -9 -u "$u" -f 'hermes_cli|bin/hermes |hermes gateway|hindsight-api|/hub serve' 2>/dev/null || true
+    sleep 1
+    rm -rf "$h/.hermes" "$h/.pg0" "$h/.local/bin/hermes" "$h/.local/bin/hub" "$h/.config/agora-hub" "$h"/.local/state/agora-hub* \
       "$h/.config/systemd/user/hub@.service" "$h/.config/systemd/user/hermes-gateway.service" \
-      "$h/.config/systemd/user/hindsight.service" "$h"/.config/systemd/user/default.target.wants/hub@*
+      "$h/.config/systemd/user/hindsight.service" "$h"/.config/systemd/user/default.target.wants/hub@* \
+      || { sleep 2; rm -rf "$h/.hermes" "$h"/.local/state/agora-hub*; }   # procesos que tardaron en morir
   done
   rm -rf "$OPT" /usr/local/bin/hermes /usr/local/bin/hub /usr/local/bin/agora /etc/systemd/user/hub@.service \
     /etc/systemd/system/hermes-agora-hindsight.service
@@ -60,11 +84,19 @@ purge() {
 }
 
 deps() {
-  case $(. /etc/os-release; echo " $ID $ID_LIKE ") in
-    # Node solo si falta npm: un Node de otra fuente (NodeSource, que trae su npm) choca con el paquete npm de la distro.
-    *" arch "*) pacman -Syu --needed --noconfirm curl ca-certificates git tar gzip xz sudo $(command -v npm >/dev/null || echo nodejs npm) ;;
-    *) apt-get update -q && apt-get install -yq curl ca-certificates git tar gzip xz-utils sudo $(command -v npm >/dev/null || echo nodejs npm) ;;
+  local osid; osid=$(. /etc/os-release; echo " ${ID:-} ${ID_LIKE:-} ")
+  # Node >= 22 con npm: si ya hay, no se toca (un Node de otra fuente choca con el paquete npm de la distro).
+  node_ok() { command -v npm >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge 22 ]; }
+  case $osid in
+    *" arch "*) pacman -Syu --needed --noconfirm curl ca-certificates git tar gzip xz sudo $(node_ok || echo nodejs npm) ;;
+    *) apt-get update -q
+       apt-get install -yq --no-install-recommends curl ca-certificates git tar gzip xz-utils sudo
+       if ! node_ok; then
+         curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+         apt-get install -yq --no-install-recommends nodejs
+       fi ;;
   esac
+  node_ok
   if ! command -v uv >/dev/null; then
     curl -fsSL https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
   fi
@@ -96,7 +128,12 @@ inst_hermes() {
 
 inst_hindsight() {
   # Un solo Hindsight por máquina, como el anfitrión (usa su login de Claude). Solo escucha en 127.0.0.1.
-  [ -x "$OPT/hindsight/bin/hindsight-api" ] || { uv venv --python "$PY" "$OPT/hindsight"; uv pip install --python "$OPT/hindsight/bin/python" hindsight-api; }
+  # Torch en CPU salvo que haya GPU NVIDIA (la versión con CUDA pesa varios GB). .ok marca una instalación completa.
+  if [ ! -f "$OPT/hindsight/.ok" ]; then
+    rm -rf "$OPT/hindsight"; uv venv --python "$PY" "$OPT/hindsight"
+    uv pip install --python "$OPT/hindsight/bin/python" --torch-backend "$(command -v nvidia-smi >/dev/null && echo auto || echo cpu)" hindsight-api
+    touch "$OPT/hindsight/.ok"
+  fi
   cat > /etc/systemd/system/hermes-agora-hindsight.service <<EOF
 [Unit]
 Description=Hindsight (memoria de hermes-agora)
@@ -122,7 +159,7 @@ inst_hub() {
   local t; t=$(mktemp -d)
   # HERMES_RELEASE=vX.Y.Z-rcN baja un pre-release (no figura en /latest).
   local rel=releases/latest/download; [ "${HERMES_RELEASE:-latest}" = latest ] || rel=releases/download/$HERMES_RELEASE
-  curl -fsSL "https://github.com/$REPO/$rel/hub-linux-x86_64.tar.gz" | tar -xz -C "$t"
+  curl -fsSL "https://github.com/$REPO/$rel/agora-hub-linux-x86_64.tar.gz" | tar -xz -C "$t"
   rm -rf "$OPT/hub"; mkdir -p "$OPT/hub"; mv "$t/hub" "$t/web" "$OPT/hub/"; rm -rf "$t"
   ln -sf "$OPT/hub/hub" /usr/local/bin/hub
   install -m 755 "$HERE/agora" /usr/local/bin/agora   # Agora-CLI
@@ -138,7 +175,7 @@ personas() {
   install -d -m 2770 -g hermes-mem "$SHARED"
   local p src
   src=$(home_of "$HOST_USER")/.claude/.credentials.json
-  rm -rf "$OPT/plugin"; cp -r "$HERE/../project_memory" "$OPT/plugin"; rm -rf "$OPT/plugin/tests" "$OPT/plugin/scripts"
+  rm -rf "$OPT/plugin"; cp -r "$HERE/../plugin_agora" "$OPT/plugin"; rm -rf "$OPT/plugin/tests" "$OPT/plugin/scripts"
   cp "$HERE/persona.sh" "$OPT/persona.sh"; chmod -R a+rX "$OPT/plugin" "$OPT/persona.sh"
   for p in $(all_personas); do
     id "$p" >/dev/null 2>&1 || { useradd -m -s /bin/bash "$p"; chmod 700 "$(home_of "$p")"; }
@@ -161,13 +198,15 @@ verify() {
   done
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:7001/" || true)
   echo "web del anfitrión: HTTP $code"; [ "$code" = 200 ] || ok=0
+  # Que el 200 sea de nuestro Hub y no de otro servidor: sirve el index.html de la web instalada.
+  [ "$(curl -sf "http://127.0.0.1:7001/" | sha256sum)" = "$(sha256sum < "$OPT/hub/web/index.html")" ] || { echo "el puerto 7001 no sirve la web de hermes-agora"; ok=0; }
   # Hindsight baja modelos la primera vez: no se espera, solo se informa.
   systemctl is-active --quiet hermes-agora-hindsight && echo "hindsight: activo (el primer arranque puede tardar)" || echo "hindsight: todavía no arrancó"
   [ $ok = 1 ]
 }
 
 pair() {
-  local env; env=$(home_of "$HOST_USER")/.config/hermes-hub/7001.env
+  local env; env=$(home_of "$HOST_USER")/.config/agora-hub/7001.env
   as "$HOST_USER" bash -c "set -a; . '$env'; hub revoke '$DEVICE' >/dev/null 2>&1 || true"
   echo "::show"
   # Sin URL pública y escuchando en 0.0.0.0, el QR lleva una IP real: Tailscale (100.x) si hay, si no la primera.
@@ -182,6 +221,7 @@ pair() {
 case ${1:?base|rest} in
   base) step "Revisando el sistema" preflight
         step "Borrando Hermes previo" purge
+        step "Revisando los puertos" ports
         step "Instalando dependencias (git, node, uv, Python $PY)" deps
         step "Instalando Claude Code" claude_cli ;;
   rest) step "Instalando Hermes" inst_hermes

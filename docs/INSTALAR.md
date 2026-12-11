@@ -11,7 +11,7 @@ El modo SSH conviene para servidores: la TUI corre fluida en tu PC y en el servi
 
 ## Requisitos
 
-- **Destino**: Debian, Ubuntu o Arch, x86_64, con systemd y salida a internet.
+- **Destino**: Debian, Ubuntu o Arch, x86_64, con systemd y salida a internet. Al menos 6 GB libres y los puertos 7001.. y 8888 libres. Si falta Node 22, se instala.
 - **Tu PC** (modo SSH): Linux o macOS con `bash`, `curl`, `tar` y `ssh`.
 - Un usuario con `sudo` en el destino. Ese usuario pasa a ser el **anfitrión**. No entres como root.
 - Una cuenta de Claude: el login se hace durante la instalación.
@@ -41,8 +41,8 @@ Desde un clon del repo también funciona, y usa esos archivos:
 
 | Paso | Qué |
 |---|---|
-| Revisar | systemd, x86_64, que exista el anfitrión |
-| **Borrar Hermes previo** | Detiene los servicios y borra `~/.hermes`, `~/.config/hermes-hub`, `~/.local/state/hermes-hub*`, los binarios `hermes`/`hub` y las unidades de **todos** los usuarios, además de `/opt/hermes-agora`. **Se pierden la memoria, los chats y la configuración anteriores.** |
+| Revisar | systemd, x86_64, que exista el anfitrión, 6 GB libres, nombres de persona válidos |
+| **Borrar Hermes previo** | Detiene los servicios y borra `~/.hermes`, `~/.config/agora-hub`, `~/.local/state/agora-hub*`, los binarios `hermes`/`hub` y las unidades de **todos** los usuarios, además de `/opt/hermes-agora`. **Se pierden la memoria, los chats y la configuración anteriores.** |
 | Dependencias | git, node y npm (paquetes de la distro), [uv](https://docs.astral.sh/uv/) y Python 3.14 (con uv, en `/opt/hermes-agora/python`) |
 | Claude Code | `npm install -g @anthropic-ai/claude-code` |
 | *Login de Claude* | Interactivo, como el anfitrión: abrís el link y pegás el código |
@@ -59,7 +59,7 @@ Cada paso se puede repetir: si uno falla, la TUI te deja reintentar, ver el log 
 
 - **Emparejar más dispositivos** (en el destino, como el anfitrión):
   ```bash
-  set -a; . ~/.config/hermes-hub/7001.env; hub pair notebook
+  set -a; . ~/.config/agora-hub/7001.env; hub pair notebook
   ```
 - **Revocar**: lo mismo con `hub revoke <nombre>`.
 - **Logs**: `journalctl --user -u hub@7001 -f`, `journalctl -u hermes-agora-hindsight -f`.
@@ -71,7 +71,7 @@ Cada paso se puede repetir: si uno falla, la TUI te deja reintentar, ver el log 
 | Síntoma | Qué hacer |
 |---|---|
 | «Distro no soportada» | Por ahora solo Debian, Ubuntu y Arch como destino. En modo SSH, tu PC puede ser cualquier Linux o macOS. |
-| Falla «Instalando Agora-Hub» | El release no tiene `hub-linux-x86_64.tar.gz` (se publica desde la v0.1.3). |
+| Falla «Instalando Agora-Hub» | El release no tiene `agora-hub-linux-x86_64.tar.gz` (se publica desde la v0.1.3). |
 | El QR lleva una IP que no responde | Volvé a emparejar con `HUB_PUBLIC_URL=http://<ip-correcta>:7001 hub pair <nombre>`. |
 | Las vistas o variantes «no existen» | El MCP `hermes-ui` apunta a otro Hub: revisá `mcp_servers.hermes-ui.url` en `~/.hermes/config.yaml`. |
 

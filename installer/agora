@@ -14,17 +14,25 @@ Uso: agora <comando>
   pair <nombre>     empareja un dispositivo (muestra URL, token y QR); si ya existía, lo reemplaza
   devices           dispositivos emparejados
   revoke <nombre>   quita el acceso a un dispositivo
+  project list                          proyectos de esta persona (slug y carpeta)
+  project members <carpeta|slug>        admin y miembros del proyecto
+  project add-member <carpeta|slug> <persona>     suma un miembro (solo el admin)
+  project remove-member <carpeta|slug> <persona>  quita un miembro (solo el admin)
+  user add <nombre>      crea una persona con su Hub (solo el anfitrión, con sudo)
+  user remove <nombre>   borra una persona y su usuario Unix (solo el anfitrión, con sudo)
   version           versión de agora
 EOF
 }
 
-# Config del Hub de esta persona (~/.config/hermes-hub/<puerto>.env, la escribe persona.sh).
+# Config del Hub de esta persona (~/.config/agora-hub/<puerto>.env, la escribe persona.sh).
 load_hub() {
-  ENV=$(ls "$HOME"/.config/hermes-hub/*.env 2>/dev/null | head -1)
-  [ -n "$ENV" ] || { echo "No hay Agora-Hub configurado para $(id -un) (falta ~/.config/hermes-hub/<puerto>.env)." >&2; exit 1; }
+  ENV=$(ls "$HOME"/.config/agora-hub/*.env 2>/dev/null | head -1)
+  [ -n "$ENV" ] || { echo "No hay Agora-Hub configurado para $(id -un) (falta ~/.config/agora-hub/<puerto>.env)." >&2; exit 1; }
   PORT=$(basename "$ENV" .env)
   set -a; . "$ENV"; set +a
 }
+
+[ -n "${XDG_RUNTIME_DIR:-}" ] || export XDG_RUNTIME_DIR=/run/user/$(id -u)
 
 check() { if "$@" >/dev/null 2>&1; then echo "ok"; else echo "CAÍDO"; fi; }
 
@@ -39,6 +47,96 @@ status() {
   echo "hindsight:  $(check curl -sf -o /dev/null "$HINDSIGHT/health")"
 }
 
+# ---- proyectos: marcador <carpeta>/.agora/project.yaml (project, admin, members: [a, b]) ----
+PY=/opt/hermes-agora/venv/bin/python; [ -x "$PY" ] || PY=python3
+safe_name() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "Nombre inválido: $1" >&2; exit 1; }; }
+
+# slug -> carpeta, según el registro del Hub (project-dirs.json); una carpeta se acepta tal cual.
+proj_dir() {
+  if [ -d "$1" ]; then (cd "$1" && pwd); return; fi
+  load_hub
+  "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1]+"/project-dirs.json"))[sys.argv[2]])' "$HUB_STATE" "$1" 2>/dev/null \
+    || { echo "No encuentro el proyecto '$1' (pasá la carpeta)." >&2; exit 1; }
+}
+marker_get() { sed -n "s/^$2: *//p" "$1/.agora/project.yaml" | head -1; }   # $1 carpeta, $2 clave
+members_of() { marker_get "$1" members | tr -d '[]' | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' || true; }
+
+project_list() {
+  load_hub
+  "$PY" -I -c 'import json,sys
+for k,v in sorted(json.load(open(sys.argv[1]+"/project-dirs.json")).items()): print(k+"\t"+v)' "$HUB_STATE" 2>/dev/null \
+    | while IFS=$'\t' read -r slug dir; do
+        printf '%-20s %s%s\n' "$slug" "$dir" "$([ -f "$dir/.agora/project.yaml" ] && echo "  (admin: $(marker_get "$dir" admin))" || echo "  (sin marcador)")"
+      done
+}
+
+project_members() {
+  local d; d=$(proj_dir "$1"); [ -f "$d/.agora/project.yaml" ] || { echo "$d no tiene .agora/project.yaml" >&2; exit 1; }
+  echo "proyecto: $(marker_get "$d" project)"; echo "admin:    $(marker_get "$d" admin)"; echo "miembros: $(members_of "$d" | paste -sd' ')"
+}
+
+project_edit() { # project_edit add|remove <carpeta|slug> <persona>
+  local op=$1 d p="$3" admin cur new; d=$(proj_dir "$2"); safe_name "$p"
+  [ -f "$d/.agora/project.yaml" ] || { echo "$d no tiene .agora/project.yaml" >&2; exit 1; }
+  admin=$(marker_get "$d" admin)
+  [ "$(id -un)" = "$admin" ] || { echo "Solo el admin del proyecto ($admin) puede cambiar los miembros." >&2; exit 1; }
+  cur=$(members_of "$d")
+  if [ "$op" = add ]; then
+    id "$p" >/dev/null 2>&1 || { echo "No existe el usuario $p." >&2; exit 1; }
+    new=$(printf '%s\n%s\n' "$cur" "$p" | grep -v '^$' | awk '!s[$0]++')
+  else
+    [ "$p" != "$admin" ] || { echo "El admin no se puede quitar de los miembros." >&2; exit 1; }
+    new=$(printf '%s\n' "$cur" | grep -vxF "$p" || true)
+  fi
+  local line tmp="$d/.agora/project.yaml.tmp.$$"
+  line="members: [$(printf '%s\n' "$new" | grep -v '^$' | paste -sd, | sed 's/,/, /g')]"
+  awk -v l="$line" '/^members:/ {print l; next} {print}' "$d/.agora/project.yaml" > "$tmp" && mv "$tmp" "$d/.agora/project.yaml"
+  echo "$line"
+}
+
+# ---- personas (solo el anfitrión) ----
+need_root() { [ "$(id -u)" = 0 ] || { echo "Esto es solo para el anfitrión: corré con sudo." >&2; exit 1; }; }
+host_user() { echo "${SUDO_USER:-root}"; }
+# Puertos: anfitrión 7001, commons 7002, el resto desde 7003; el nuevo toma el primero libre.
+free_port() { local p=7003; while ls /home/*/.config/agora-hub/$p.env /root/.config/agora-hub/$p.env >/dev/null 2>&1; do p=$((p+1)); done; echo $p; }
+as_user() { local u=$1 uid; uid=$(id -u "$u"); shift
+  runuser -u "$u" -- env -i HOME="$(getent passwd "$u" | cut -d: -f6)" USER="$u" LOGNAME="$u" PATH=/usr/local/bin:/usr/bin:/bin \
+    XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus "$@"; }
+
+user_add() {
+  need_root; safe_name "$1"; local p=$1 h; h=$(host_user)
+  [ "$p" = "${p,,}" ] || { echo "Usá minúsculas." >&2; exit 1; }
+  id "$p" >/dev/null 2>&1 && { echo "El usuario $p ya existe." >&2; exit 1; }
+  local henv hhome; hhome=$(getent passwd "$h" | cut -d: -f6); henv=$(ls "$hhome"/.config/agora-hub/*.env | head -1)
+  local model hubhost port; port=$(free_port)
+  hubhost=$(sed -n 's/^HUB_ADDR=\(.*\):[0-9]*$/\1/p' "$henv")
+  model=$(as_user "$h" hermes config show 2>/dev/null | sed -n 's/^ *default: *//p' | head -1); model=${AGORA_MODEL:-${model:-claude-sonnet-5-5}}
+  useradd -m -s /bin/bash "$p"; chmod 700 "$(getent passwd "$p" | cut -d: -f6)"
+  usermod -aG hermes-mem "$p"
+  loginctl enable-linger "$p"
+  for _ in $(seq 30); do [ -S "/run/user/$(id -u "$p")/bus" ] && break; sleep 1; done
+  [ -f "$hhome/.claude/.credentials.json" ] && { install -d -o "$p" -g "$p" -m 700 "/home/$p/.claude"
+    install -o "$p" -g "$p" -m 600 "$hhome/.claude/.credentials.json" "/home/$p/.claude/.credentials.json"; }
+  as_user "$p" bash /opt/hermes-agora/persona.sh "$port" "$model" "$hubhost" "" /srv/hermes-shared/queue.db
+  echo "Listo: $p con Hub en el puerto $port. Para emparejar un dispositivo: sudo -iu $p agora pair <nombre>"
+}
+
+user_remove() {
+  need_root; safe_name "$1"; local p=$1 h env port; h=$(host_user)
+  [ "$p" != "$h" ] && [ "$p" != root ] && [ "$p" != commons ] || { echo "No se puede borrar a $p." >&2; exit 1; }
+  id "$p" >/dev/null 2>&1 || { echo "No existe el usuario $p." >&2; exit 1; }
+  read -r -p "Se borra a $p con TODO su home (memoria local, claves, archivos). Escribí el nombre para confirmar: " ans
+  [ "$ans" = "$p" ] || { echo "Cancelado."; exit 1; }
+  for env in /home/"$p"/.config/agora-hub/*.env; do
+    [ -f "$env" ] || continue; port=$(basename "$env" .env)
+    as_user "$p" systemctl --user disable --now "hub@$port" 2>/dev/null || true
+  done
+  loginctl terminate-user "$p" 2>/dev/null || true
+  loginctl disable-linger "$p" 2>/dev/null || true
+  userdel -r "$p"
+  echo "Usuario $p borrado."
+}
+
 case ${1:-help} in
   status) status ;;
   pair) [ -n "${2:-}" ] || { usage; exit 2; }
@@ -47,6 +145,14 @@ case ${1:-help} in
   revoke) [ -n "${2:-}" ] || { usage; exit 2; }
           [ "$2" != hermes-agent ] || { echo "hermes-agent es el token del MCP de Hermes: no se revoca desde acá." >&2; exit 1; }
           load_hub; hub revoke "$2" ;;
+  project) case ${2:-} in
+      list) project_list ;;
+      members) [ -n "${3:-}" ] || { usage; exit 2; }; project_members "$3" ;;
+      add-member) [ -n "${4:-}" ] || { usage; exit 2; }; project_edit add "$3" "$4" ;;
+      remove-member) [ -n "${4:-}" ] || { usage; exit 2; }; project_edit remove "$3" "$4" ;;
+      *) usage; exit 2 ;; esac ;;
+  user) [ -n "${3:-}" ] || { usage; exit 2; }
+        case $2 in add) user_add "$3" ;; remove) user_remove "$3" ;; *) usage; exit 2 ;; esac ;;
   version|--version|-V) echo "agora $VERSION" ;;
   help|--help|-h) usage ;;
   *) usage; exit 2 ;;
