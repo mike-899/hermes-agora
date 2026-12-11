@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Nuevo bot: un perfil de Hermes con nombre, personalidad (SOUL.md) y alcance.
+  import { trap } from './focus'
+  // Nuevo bot: un agente adicional con nombre, personalidad (SOUL.md) y alcance.
   import { bots } from '../bots.svelte'
   import { models } from '../models.svelte'
   import { projects } from '../projects.svelte'
@@ -31,16 +32,16 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 <button class="backdrop modal-bd" aria-label="Cerrar" onclick={onclose}></button>
-<div class="modal" role="dialog" aria-modal="true" aria-label="Nuevo bot">
+<div class="modal" use:trap role="dialog" aria-modal="true" aria-label="Nuevo bot">
   <form onsubmit={finish}>
     <p class="label">Nuevo bot</p>
-    <label>Nombre <small class="muted">(id del perfil: letras, números, - o _)</small>
+    <label>Nombre <small class="muted">(letras, números, - o _)</small>
       <input bind:value={name} placeholder="revisor" required />
     </label>
     <label>Título
       <input bind:value={title} placeholder="Revisor de código" />
     </label>
-    <label>Personalidad <small class="muted">(SOUL.md, opcional)</small>
+    <label>Personalidad <small class="muted">(su alma, opcional)</small>
       <textarea bind:value={soul} rows="4" placeholder="Sos un revisor estricto pero amable…"></textarea>
     </label>
     <label>Alcance

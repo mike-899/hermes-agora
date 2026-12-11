@@ -1,6 +1,7 @@
 // Árbol de proyectos y chats (projects.tree del gateway) + tema por proyecto (hub.theme.*).
 import { uuid } from './uuid'
 import { hub } from './hub.svelte'
+import { dialog } from './ui/dialog.svelte'
 import { models } from './models.svelte'
 import type { ProjectTreeNode, ProjectTreeSession } from './gateway-types'
 
@@ -58,7 +59,9 @@ class Projects {
 
   /** Marcador `.agora/project.yaml` (admin y miembros para Plugin-Agora): el Hub lo escribe a nombre de su persona. */
   private async mark(info: { slug?: string } | undefined, path?: string) {
-    if (info?.slug && path) await hub.call('hub.project.mark', { project: info.slug, path }).catch(() => {})
+    if (!info?.slug || !path) return
+    const m: any = await hub.call('hub.project.mark', { project: info.slug, path }).catch(() => null)
+    if (m?.created === false) dialog.alert(`Esta carpeta ya es el proyecto ${m.project ?? info.slug}${m.admin ? `, admin ${m.admin}` : ''}.`)
   }
 
   async setTheme(tokens: Record<string, string>) {

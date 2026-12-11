@@ -11,7 +11,7 @@ export type Frame = {
 }
 type Listener = (f: Frame) => void
 
-const TOKEN_KEY = 'hermes-hub-token'
+const TOKEN_KEY = 'agora-hub-token'
 
 // Puente nativo de Android (SharedPreferences): sobrevive a lo que pierda el WebView. En escritorio y navegador: localStorage + cookie de respaldo.
 type Native = { get(k: string): string; set(k: string, v: string): void }
@@ -51,6 +51,8 @@ class Hub {
   device = $state('')
   /** Sube cada vez que (re)conecta con el gateway: las vistas lo usan para resincronizar. */
   epoch = $state(0)
+  /** El Hub respondió pero rechazó el token (distinto de una red caída): hay que volver a emparejar. */
+  authFailed = $state(false)
 
   private ws: WebSocket | null = null
   private seq = 1
@@ -58,6 +60,8 @@ class Hub {
   private listeners = new Set<Listener>()
   private retry = 0
   private closing = false
+  private lastRx = 0
+  private beat: ReturnType<typeof setInterval> | undefined
 
   get ready() {
     return this.socket === 'open' && this.upstream
@@ -65,6 +69,7 @@ class Hub {
 
   login(token: string) {
     this.token = token.trim()
+    this.authFailed = false
     writeToken(this.token)
     this.connect()
   }
@@ -85,6 +90,7 @@ class Hub {
   logout() {
     this.closing = true
     this.ws?.close()
+    this.authFailed = false
     this.token = ''
     writeToken('')
   }
@@ -100,20 +106,46 @@ class Hub {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
     const ws = new WebSocket(`${proto}://${location.host}/ws`, ['hub-v1', `hub-token.${this.token}`])
     this.ws = ws
+    let opened = false
     ws.onopen = () => {
+      opened = true
       this.socket = 'open'
       this.retry = 0
+      this.lastRx = Date.now()
+      clearInterval(this.beat)
+      this.beat = setInterval(() => this.heartbeat(ws), 10000)
     }
     ws.onclose = () => {
+      if (this.ws !== ws) return
+      clearInterval(this.beat)
       this.ws = null
       this.socket = 'off'
       this.upstream = false
       for (const p of this.pending.values()) p.rej(new RpcError(-32000, 'conexión cerrada'))
       this.pending.clear()
-      if (!this.closing && this.token) setTimeout(() => this.connect(), Math.min(1000 * 2 ** this.retry++, 15000))
+      if (this.closing || !this.token) return
+      const again = () => setTimeout(() => this.connect(), Math.min(1000 * 2 ** this.retry++, 15000))
+      // Nunca abrió pero el servidor (que sirve esta misma web) contesta: el Hub rechazó el token.
+      if (opened) return void again()
+      fetch('/', { method: 'HEAD', cache: 'no-store' }).then(
+        (r) => (r.ok ? (this.authFailed = true) : again()),
+        again
+      )
     }
     ws.onmessage = (m) => {
+      this.lastRx = Date.now()
       for (const line of String(m.data).split('\n')) if (line) this.onFrame(JSON.parse(line))
+    }
+  }
+
+  /** Corte de red sin cierre del socket: si no llega nada, se pregunta; sin respuesta en 10 s se da por caído. */
+  private heartbeat(ws: WebSocket) {
+    if (ws !== this.ws || ws.readyState !== WebSocket.OPEN) return
+    if (Date.now() - this.lastRx > 25000) {
+      ws.close()
+      ws.onclose?.(new CloseEvent('close')) // el close real de un enlace muerto tarda minutos
+    } else if (Date.now() - this.lastRx > 12000) {
+      ws.send(JSON.stringify({ jsonrpc: '2.0', id: `p${this.seq++}`, method: 'hub.ping', params: {} }))
     }
   }
 

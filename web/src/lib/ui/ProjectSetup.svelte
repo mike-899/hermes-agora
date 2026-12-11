@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trap } from './focus'
   // Nuevo proyecto: solo nombre y carpeta. El resto (idea, estética, organización) lo guía el agente de setup.
   import { projects } from '../projects.svelte'
 
@@ -26,7 +27,7 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 <button class="backdrop modal-bd" aria-label="Cerrar" onclick={onclose}></button>
-<div class="modal" role="dialog" aria-modal="true" aria-label="Nuevo proyecto">
+<div class="modal" use:trap role="dialog" aria-modal="true" aria-label="Nuevo proyecto">
 <form onsubmit={finish}>
   <p class="label">Nuevo proyecto</p>
   <label>Nombre

@@ -14,6 +14,11 @@
   let svg: SVGSVGElement | undefined = $state()
   let drag: { el?: ReturnType<Board['add']>; x: number; y: number } | null = null
   let error = $state('')
+  let typing = $state<{ x: number; y: number; val: string } | null>(null)
+  function commitText() {
+    if (typing?.val.trim()) (board.checkpoint(), board.addText(typing.val, typing.x, typing.y, { strokeColor: color }), sync())
+    typing = null
+  }
   const TOOLS = [['freedraw', 'Lápiz'], ['arrow', 'Flecha'], ['rectangle', 'Rectángulo'], ['ellipse', 'Elipse'], ['text', 'Texto'], ['crop', 'Recortar']] as const
 
   const sync = () => (els = [...board.elements])
@@ -24,9 +29,8 @@
   function down(e: PointerEvent) {
     const [x, y] = pt(e)
     if (tool === 'text') {
-      const t = prompt('Texto')
-      if (t) (board.checkpoint(), board.addText(t, x, y, { strokeColor: color }), sync())
-      return
+      // prompt() está bloqueado en el shell: el texto se escribe en un campo de la barra
+      return void (typing = { x, y, val: '' })
     }
     svg?.setPointerCapture(e.pointerId)
     if (tool === 'crop') return void ((drag = { x, y }), (crop = { x, y, w: 0, h: 0 }))
@@ -73,6 +77,12 @@
     <input type="color" bind:value={color} aria-label="Color" />
     <button onclick={undo}>Deshacer</button>
     {#if crop}<button onclick={() => (crop = null)}>Quitar recorte</button>{/if}
+    {#if typing}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input aria-label="Texto" placeholder="Texto y Enter" autofocus bind:value={typing.val}
+        onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commitText(); else if (e.key === 'Escape') typing = null }}
+        onblur={commitText} />
+    {/if}
     <span class="grow"></span>
     {#if error}<span class="err">{error}</span>{/if}
     {#if oncancel}<button onclick={oncancel}>Cancelar</button>{/if}

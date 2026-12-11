@@ -21,26 +21,30 @@
   import { upload, nextN, compose, splitAtts, blobUrl, type Attachment } from '$lib/files'
   import { loadDraft, saveDraft } from '$lib/drafts'
   import { cacheDel } from '$lib/cache'
+  import { trap } from '$lib/ui/focus'
   import ImageEditor from '$lib/wb/ImageEditor.svelte'
 
   let tokenInput = $state('')
   let chat = $state<Chat | null>(null)
   let draft = $state('')
   let leftOpen = $state(false)
-  let rightOpen = $state(innerWidth > 760)
+  let rightOpen = $state(innerWidth >= 1024)
   let thread = $state<HTMLElement>()
   let setupOpen = $state(false)
   let botFormOpen = $state(false)
-  // Primera apertura: sin la marca `--hermes-setup` en el tema global, el Home arranca su setup como conversación, antes de crear ningún proyecto.
+  // Primera apertura: sin la marca `--hermes-setup` en el tema global se muestra la bienvenida (en vez de caer en un chat de setup sin contexto).
+  let welcome = $state(false)
   async function checkHomeSetup() {
     try { if (localStorage.getItem('hermes-home-setup-v2')) return } catch {}
     const g = (await hub.call('hub.theme.get', { project: '_global' }).catch(() => null)) as Record<string, string> | null
+    welcome = !!g && !g['--hermes-setup'] && !pending
+  }
+  async function homeSetup() {
     const home = projects.list.find((p) => p.isNoProject)
-    if (!g || g['--hermes-setup'] || pending) return
-    // Hermes sin sesiones todavía no devuelve el nodo Home en projects.tree: el setup de Home usa `_global`, que ya vive en el estado del Hub.
     if (home) await projects.select(home.id)
     // Home no tiene carpeta: sin cwd el gateway lo corre en Home. La marca se pone solo si el setup arrancó (si falla, se reintenta al recargar).
-    if (!(await startSetup(home?.id ?? '_global', 'Hola, es mi primera vez en Hermes. Este setup es de mi Home, no de un proyecto: entrevistame sobre quién soy, cómo querés que sea mi agente (personalidad, p. ej. un personaje) y la estética; saltá lo de carpeta y documentos. Empecemos.', false))) return
+    if (!(await startSetup(home?.id ?? '_global', 'Hola, es mi primera vez en Agora. Este setup es de mi Home, no de un proyecto: entrevistame sobre quién soy, cómo querés que sea mi asistente (personalidad, p. ej. un personaje) y la estética; saltá lo de carpeta y documentos. Empecemos.', false))) return
+    welcome = false
     await hub.call('hub.theme.set', { project: '_global', tokens: { '--hermes-setup': '1' }, merge: true })
     try { localStorage.setItem('hermes-home-setup-v2', '1') } catch {}
   }
@@ -49,6 +53,8 @@
   // Setup en curso (lo guarda el hub): mientras exista, la interfaz solo deja seguir ese chat.
   let pending = $state<{ project: string; session_id: string } | null>(null)
   let chatOpen = $state(false) // vistas dock/button: conversación desplegada
+  let stopping = $state(false)
+  $effect(() => { if (!chat?.running) stopping = false })
   let ta = $state<HTMLTextAreaElement>()
   let picker = $state<HTMLInputElement>()
   let atts = $state<Attachment[]>([]) // path vacío = subiendo
@@ -71,6 +77,14 @@
   })
 
   const themeSheet = $derived(`<style>${themeCss(projects.theme)}.ws-shot { width: 100%; border: var(--border-w, 1px) solid var(--border, currentColor); }
+  .welcome { max-width: 28rem; display: grid; gap: 10px; color: var(--fg); }
+  .welcome h2 { margin: 0; font-size: 16px; }
+  .welcome .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .err { color: var(--danger); }
+  @media (pointer: coarse) {
+    .composer .box :global(.icon-btn), .top :global(.icon-btn), .box .actions :global(.send) { width: 40px; height: 40px; }
+    .box .actions { height: auto; }
+  }
 </style>`)
   const nf = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 })
 
@@ -81,7 +95,7 @@
   $effect(() => {
     hub.epoch
     if (!hub.ready) return
-    projects.load().then(loadPending).then(checkHomeSetup).catch(() => {})
+    projects.load().then(loadPending).then(restore).then(checkHomeSetup).catch(() => {})
     models.load().catch(() => {})
     chat?.sync()
   })
@@ -140,6 +154,23 @@
     queueMicrotask(() => thread?.scrollTo({ top: thread.scrollHeight }))
   })
 
+  // Último proyecto y chat abiertos: sobreviven a F5.
+  const LAST = 'agora-last'
+  let restored = false
+  async function restore() {
+    if (restored || chat || pending) return
+    restored = true
+    try {
+      const l = JSON.parse(localStorage.getItem(LAST) ?? '')
+      if (!l?.sid || !projects.list.some((p) => p.id === l.project)) return
+      await projects.select(l.project)
+      open(l.sid)
+    } catch {}
+  }
+  $effect(() => {
+    if (chat && projects.activeId) try { localStorage.setItem(LAST, JSON.stringify({ project: projects.activeId, sid: chat.sid })) } catch {}
+  })
+
   function open(sid: string) {
     chat?.dispose()
     const d = loadDraft(sid)
@@ -147,7 +178,11 @@
     atts = d.atts
     attError = ''
     chat = new Chat(sid)
-    chat.sync()
+    chat.sync().then(() => {
+      let e = ''
+      try { e = localStorage.getItem(`agora-effort-${sid}`) ?? '' } catch {}
+      if (e && chat?.sid === sid && e !== chat.effort) chat.setEffort(e).catch(() => {})
+    })
     views.open(sid).catch(() => {})
     chatOpen = false
     leftOpen = false
@@ -199,6 +234,21 @@
     }
   }
 
+  // Pizarras, dashboards y setups pueden no figurar en projects.tree (sin mensajes): se agregan desde las vistas.
+  const TYPE_ICON: Record<string, string> = {
+    whiteboard: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', dashboard: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    setup: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v3M12 18v3M3 12h3M18 12h3'
+  }
+  function rows(p: (typeof projects.list)[number]) {
+    const seen = new Set(p.sessions.map((s) => s.id))
+    const n: Record<string, number> = {}
+    const extra = Object.entries(views.bySession).filter(([sid, v]) => !seen.has(sid) && sid !== mainSid && v.type !== 'principal').map(([sid, v]) => {
+      const name = views.types.find((t) => t.id === v.type)?.name ?? v.type
+      return { id: sid, type: v.type, label: `${name} ${(n[v.type] = (n[v.type] ?? 0) + 1)}` }
+    })
+    return [...p.sessions.filter((s) => s.id !== mainSid).map((s) => ({ id: s.id, type: views.bySession[s.id]?.type ?? '', label: s.title || s.preview || 'Sin título' })), ...extra]
+  }
+
   const mainSid = $derived(Object.entries(views.bySession).find(([, v]) => v.type === 'principal')?.[0])
 
   // Chat principal: uno por proyecto, creado la primera vez.
@@ -248,6 +298,7 @@
       await projects.removeChat(sid)
       cacheDel(sid)
       saveDraft(sid, '', [])
+      try { localStorage.removeItem(`agora-effort-${sid}`); if (JSON.parse(localStorage.getItem(LAST) ?? '{}').sid === sid) localStorage.removeItem(LAST) } catch {}
       if (chat?.sid === sid) {
         chat.dispose()
         chat = null
@@ -259,8 +310,8 @@
 
   async function startSetup(id: string, hello: string, withPath = true): Promise<boolean> {
     try {
-      // Agente de setup: Sonnet con reasoning bajo, independiente del modelo elegido para los chats.
-      const sid = await views.create(id, 'setup', { ...(withPath ? { cwd: await projects.requirePath() } : {}), model: 'claude-sonnet-5-5', provider: 'anthropic', reasoning: 'low' })
+      // Agente de setup: reasoning bajo, con el modelo elegido en la página.
+      const sid = await views.create(id, 'setup', { ...(withPath ? { cwd: await projects.requirePath() } : {}), ...models.pick, reasoning: 'low' })
       await projects.load()
       open(sid)
       pending = { project: id, session_id: sid }
@@ -305,7 +356,7 @@
 
   // Editor de imagen: la versión editada reemplaza al adjunto original (se vuelve a subir).
   let editing = $state<{ a: Attachment; src: string } | null>(null)
-  async function editAtt(a: Attachment) {
+    async function editAtt(a: Attachment) {
     const src = a.thumb ?? (a.path ? await blobUrl(a.path) : '')
     if (src) editing = { a, src }
   }
@@ -387,19 +438,20 @@
 
 <svelte:head>{@html themeSheet}</svelte:head>
 
-{#if !hub.token}
+{#if !hub.token || hub.authFailed}
   <main class="gate">
     <form onsubmit={login}>
-      <h1>Hermes</h1>
-      <p>Pegá el token de este dispositivo (<code>hub pair &lt;nombre&gt;</code> en el servidor).</p>
-      <input type="password" bind:value={tokenInput} placeholder="token" autocomplete="off" aria-label="Token" />
+      <h1>Agora</h1>
+      {#if hub.authFailed}<p class="err" role="alert">El servidor rechazó el acceso de este dispositivo: el código venció o fue revocado. Pedí uno nuevo con <code>agora pair &lt;nombre&gt;</code> y pegalo acá.</p>
+      {:else}<p>Pegá el código de acceso de este dispositivo (se genera con <code>agora pair &lt;nombre&gt;</code> en el servidor).</p>{/if}
+      <input type="password" bind:value={tokenInput} placeholder="código de acceso" autocomplete="off" aria-label="Código de acceso" />
       <button class="primary" disabled={!tokenInput.trim()}>Entrar</button>
     </form>
     <form onsubmit={changeHost}>
-      <p class="muted">¿Otro servidor? Escribí su dirección o pegá el enlace de emparejamiento.</p>
-      <input bind:value={otherHub} placeholder="http://100.x.y.z:7001" autocomplete="off" aria-label="Dirección del Hub" />
+      <p class="muted">¿Otro servidor? Escribí su dirección o pegá el enlace de emparejamiento (volver a emparejar).</p>
+      <input bind:value={otherHub} placeholder="http://100.x.y.z:7001" autocomplete="off" aria-label="Dirección del servidor" />
       {#if hostErr}<p class="err">{hostErr}</p>{/if}
-      <button class="ghost" disabled={!otherHub.trim()}>Cambiar de Hub</button>
+      <button class="ghost" disabled={!otherHub.trim()}>Cambiar de servidor</button>
     </form>
   </main>
 {:else}
@@ -410,7 +462,7 @@
     {#if leftOpen && !pending}<button class="backdrop" aria-label="Cerrar proyectos" onclick={() => (leftOpen = false)}></button>{/if}
     {#if !pending}<aside class="left" class:open={leftOpen}>
       <div class="left-head">
-        <span class="brand">Hermes</span>
+        <span class="brand">Agora</span>
         <button class="icon-btn" onclick={() => (setupOpen = true)} title="Nuevo proyecto" aria-label="Nuevo proyecto">{@render icon('M12 5v14M5 12h14')}</button>
       </div>
       <p class="label">Proyectos</p>
@@ -440,10 +492,10 @@
                 {#each bots.list as b (b.name)}
                   <button class="chat" class:current={chat && bots.sids.has(chat.sid) && b.name === openedBot} onclick={() => { openedBot = b.name; openBot(b.name) }} title={b.scope === 'project' ? 'Bot del proyecto' : 'Bot personal'}>🤖 {b.title}</button>
                 {/each}
-                {#each p.sessions.filter((s) => s.id !== mainSid) as s (s.id)}
+                {#each rows(p) as s (s.id)}
                   <div class="chatrow">
-                    <button class="chat grow" class:current={chat?.sid === s.id} onclick={() => open(s.id)}>{s.title || s.preview || 'Sin título'}</button>
-                    <button class="icon-btn del" onclick={() => delChat(s.id, s.title || s.preview || 'Sin título')} title="Eliminar chat" aria-label="Eliminar chat">{@render icon('M6 6l12 12M18 6L6 18')}</button>
+                    <button class="chat grow" class:current={chat?.sid === s.id} onclick={() => open(s.id)}>{#if s.type}{@render icon(TYPE_ICON[s.type] ?? TYPE_ICON.setup)}{/if}{s.label}</button>
+                    <button class="icon-btn del" onclick={() => delChat(s.id, s.label)} title="Eliminar chat" aria-label="Eliminar chat">{@render icon('M6 6l12 12M18 6L6 18')}</button>
                   </div>
                 {/each}
               </div>
@@ -466,7 +518,7 @@
       <header class="top">
         {#if !pending}<button class="icon-btn mobile-only" onclick={() => (leftOpen = !leftOpen)} aria-label="Proyectos">{@render icon('M4 7h16M4 12h16M4 17h10')}</button>{/if}
         <div class="title-wrap">
-          <b class="title">{chat?.title || projects.active?.label || 'Hermes'}</b>
+          <b class="title">{chat?.title || projects.active?.label || 'Agora'}</b>
         </div>
         <span class="spacer"></span>
         <div class="tabs" aria-label="Pestañas"></div>
@@ -506,7 +558,16 @@
         <div class="col">
           {#if !chat}
             <div class="empty">
-              <p>Elegí un chat o creá uno nuevo.</p>
+              {#if welcome}
+                <div class="welcome">
+                  <h2>Te damos la bienvenida a Agora</h2>
+                  <p>Agora es tu espacio de trabajo con un asistente: organizás tu trabajo en proyectos (una carpeta, chats y memoria compartida) y charlás con el asistente en cada uno.</p>
+                  <div class="row"><button class="primary" onclick={() => (setupOpen = true)}>Crear mi primer proyecto</button><button class="ghost" onclick={homeSetup}>Personalizar mi asistente</button></div>
+                </div>
+              {:else}
+                <p>Elegí un chat o creá uno nuevo.</p>
+                {#if projects.active}<button class="ghost" onclick={newChat}>Nuevo chat</button>{/if}
+              {/if}
             </div>
           {:else if chat.loading}
             <div class="loading" aria-live="polite"><span class="spinner"></span>Abriendo chat…</div>
@@ -569,7 +630,7 @@
             <textarea rows="2" bind:this={ta} use:autogrow={draft} bind:value={draft} onkeydown={key} onpaste={paste} placeholder="Escribí en markdown… (pegá o soltá imágenes y archivos)" aria-label="Mensaje"></textarea>
             <div class="actions">
               <button type="button" class="icon-btn" onclick={() => picker?.click()} title="Adjuntar archivos" aria-label="Adjuntar archivos">{@render icon('M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14 7')}</button>
-              {#if chat.running}<button type="button" class="ghost" onclick={() => chat?.interrupt()}>Parar</button>{/if}
+              {#if chat.running}<button type="button" class="ghost" disabled={stopping} onclick={() => { stopping = true; chat?.interrupt() }}>{stopping ? 'Deteniendo…' : 'Parar'}</button>{/if}
               <button class="primary send" disabled={!hub.ready || (!draft.trim() && !atts.length) || uploading} aria-label="Enviar" title="Enviar">{@render icon('M12 19V5M6 11l6-6 6 6')}</button>
             </div>
           </div>
@@ -653,7 +714,7 @@
 
 {#if dialog.msg}
   <div class="dlg-bg" role="presentation">
-    <div class="dlg" role="alertdialog" aria-modal="true">
+    <div class="dlg" role="alertdialog" tabindex="-1" aria-modal="true" use:trap onkeydown={(e) => e.key === 'Escape' && dialog.close(false)}>
       <p>{dialog.msg}</p>
       <div>
         {#if dialog.ask}<button class="ghost" onclick={() => dialog.close(false)}>Cancelar</button>{/if}
@@ -664,7 +725,7 @@
 {/if}
 
 {#if editing}
-  <div class="img-ed"><ImageEditor src={editing.src} onsave={saveEdit} oncancel={() => (editing = null)} /></div>
+  <div class="img-ed" role="dialog" aria-modal="true" aria-label="Editar imagen" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && (editing = null)} use:trap><ImageEditor src={editing.src} onsave={saveEdit} oncancel={() => (editing = null)} /></div>
 {/if}
 
 <style>
@@ -672,7 +733,7 @@
   .thumb { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; flex: none; }
   .chips li { align-items: center; padding-left: 4px; }
   .chips .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
-  .att-img { display: block; max-width: min(100%, 320px); max-height: 240px; border-radius: 6px; margin-top: 6px; }
+  .att-img { display: block; max-width: 100%; height: auto; box-sizing: border-box; max-height: 240px; border-radius: 6px; margin-top: 6px; }
   .att-file { display: block; margin-top: 4px; }
   .thread :global(.col) { padding-bottom: 48px; }
   .composer .box :global(.icon-btn), .top :global(.icon-btn) { width: 30px; height: 30px; padding: 0; justify-content: center; align-items: center; }

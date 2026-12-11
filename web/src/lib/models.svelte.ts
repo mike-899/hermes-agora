@@ -30,13 +30,25 @@ class Models {
     this.pick = p
     try { localStorage.setItem(KEY, JSON.stringify(p)) } catch {}
     if (!sid) return
-    const s: any = await hub.call('session.resume', { session_id: sid, source: 'gui' })
-    // session.mutate no está en los tipos generados (el esquema no lo publica).
-    await (hub.call as any)('session.mutate', {
-      session_id: sid, operation: 'model', request_id: uuid(),
-      expected_revision: s.revision, expected_generation: s.execution_generation, payload: p
-    })
+    await mutate(sid, 'model', p)
   }
 }
 
 export const models = new Models()
+
+/** session.mutate con la generación al día; si el chat recién se creó (stale_generation) se refresca y se reintenta una vez. */
+export async function mutate(sid: string, operation: string, payload: unknown) {
+  for (let i = 0; ; i++) {
+    const s: any = await hub.call('session.resume', { session_id: sid, source: 'gui' })
+    try {
+      // session.mutate no está en los tipos generados (el esquema no lo publica).
+      return await (hub.call as any)('session.mutate', {
+        session_id: sid, operation, request_id: uuid(),
+        expected_revision: s.revision, expected_generation: s.execution_generation, payload
+      })
+    } catch (e: any) {
+      if (!/stale_/.test(e?.message ?? '')) throw e
+      if (i) throw new Error('Todavía estoy preparando el chat, probá de nuevo')
+    }
+  }
+}

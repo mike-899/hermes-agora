@@ -190,8 +190,10 @@
       <label class="btn" title="Abrir" aria-label="Abrir">{@render ic('open')}<input type="file" accept=".json,.excalidraw" onchange={open} hidden /></label>
     </div>
     <div class="grp">
+      {#if import.meta.env.DEV}
       <button title="Bench 500" aria-label="Bench 500" onclick={() => runBench(500)}>{@render ic('bench')}<small>500</small></button>
       <button title="Bench 2000" aria-label="Bench 2000" onclick={() => runBench(2000)}>{@render ic('bench')}<small>2000</small></button>
+      {/if}
     </div>
     <span>{result}</span>
   </div>

@@ -308,3 +308,24 @@ section:hover > .del, .chatrow:hover .del, .del:focus-visible { opacity: .7; }
 .statusbar { align-items: center; justify-content: flex-start; }
 .statusbar .grow { flex: 1; }
 .statusbar select.pill { background: transparent; border: 0; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+
+/* Lista de chats: nada se desborda; el botón de borrar queda a la vista */
+.left nav, .chats { grid-template-columns: minmax(0, 1fr); }
+.chatrow { min-width: 0; }
+.chat .ic { vertical-align: -3px; margin-right: 6px; }
+.box:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Contexto: bajo 1024 px es una hoja superpuesta que arranca cerrada */
+@media (min-width: 761px) and (max-width: 1023px) {
+  .app, .app.right-open, .app.locked, .app.locked.right-open { grid-template-columns: var(--left-w) minmax(0, 1fr); }
+  .app.locked, .app.locked.right-open { grid-template-columns: minmax(0, 1fr); }
+  .right { position: fixed; top: 0; bottom: 0; right: 0; width: min(var(--right-w), 90vw); z-index: 30; }
+  .sheet-bd { display: block; position: fixed; inset: 0; z-index: 20; border: 0; border-radius: 0; padding: 0; background: rgb(0 0 0 / .4); }
+}
+
+/* Pantallas táctiles: objetivos de al menos 40 px */
+@media (pointer: coarse) {
+  button, select, input { min-height: 40px; }
+  .icon-btn, .del { min-width: 40px; min-height: 40px; }
+  .chips button { min-width: 40px; }
+}

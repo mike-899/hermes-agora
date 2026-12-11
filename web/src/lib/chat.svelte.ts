@@ -1,5 +1,6 @@
 // Estado de un chat abierto: hilo, streaming, razonamiento, herramientas, aprobaciones y replay tras reconexión.
 import { uuid } from './uuid'
+import { mutate } from './models.svelte'
 import { hub, type Frame } from './hub.svelte'
 import { md, StreamRenderer } from './markdown'
 import { cacheGet, cachePut } from './cache'
@@ -145,11 +146,8 @@ export class Chat {
 
   /** Cambia el esfuerzo de razonamiento de este chat (session.mutate 'reasoning'). */
   async setEffort(effort: string) {
-    const s: any = await hub.call('session.resume', { session_id: this.sid, source: 'gui' })
-    await (hub.call as any)('session.mutate', {
-      session_id: this.sid, operation: 'reasoning', request_id: uuid(),
-      expected_revision: s.revision, expected_generation: s.execution_generation, payload: { effort }
-    })
+    await mutate(this.sid, 'reasoning', { effort })
+    try { localStorage.setItem(`agora-effort-${this.sid}`, effort) } catch {}
     this.effort = effort
   }
 
