@@ -153,7 +153,7 @@ Problema: hoy todo corre como root. Un agente con shell y navegador como root, o
 - **Qué corre por usuario:** su propio gateway de Hermes (`HERMES_HOME` propio), su propia instancia del Hub, su `agent-workspace-linux` y sus perfiles de navegador. El control socket de agent-workspace-linux es del mismo uid y "sin protección entre usuarios por diseño": con un usuario por persona eso pasa a ser una ventaja.
 - **Instancia del Hub configurable** (puerto, directorio de estado, `HERMES_HOME`, ruta del MCP) con una plantilla `hub@.service`: agregar una persona = crear usuario + activar una instancia.
 - **Red:** un solo nodo Tailscale; cada Hub en su propio puerto sobre la IP de Tailscale (p. ej. 7001 y 7002). Cada persona empareja sus dispositivos con **su** Hub; los tokens no sirven en el otro. Tailscale no distingue usuarios Unix, así que la barrera es el token.
-- **Memoria:** hay un Hindsight compartido (`127.0.0.1:8888`) que usa el plugin `project-memory`. Los bancos privados `person-<perfil>` deben seguir aislados, y los de proyecto se comparten dentro del proyecto. Con usuarios separados hay que decidir qué usuario corre Hindsight y cómo se comparten las carpetas de proyecto (grupo común con setgid solo en las carpetas compartidas). Queda pendiente (§12).
+- **Memoria:** hay un Hindsight compartido (`127.0.0.1:8888`) que usa el plugin `agora`. Los bancos privados `person-<perfil>` deben seguir aislados, y los de proyecto se comparten dentro del proyecto. Con usuarios separados hay que decidir qué usuario corre Hindsight y cómo se comparten las carpetas de proyecto (grupo común con setgid solo en las carpetas compartidas). Queda pendiente (§12).
 - **RAM:** dos gateways (~355 MB cada uno) más dos Hubs. El tope de 4 workspaces con navegador se reparte en **2 por usuario**, porque dos Hubs separados no se coordinan entre sí.
 - Workspaces: perfil de navegador propio por workspace; lista de apps permitidas (`--permissions`) como único límite duro de `agent-workspace-linux`.
 - Red: el Hub escucha solo en la IP de Tailscale; nada expuesto a internet en la versión 1.
@@ -164,7 +164,7 @@ Problema: hoy todo corre como root. Un agente con shell y navegador como root, o
 2. Crear un usuario por persona (p. ej. `alice`, `bob`), activar linger en cada uno.
 3. Instalar Hermes en cada usuario (instalador oficial).
 4. Importar el perfil que corresponde a cada usuario (el backup trae todos los perfiles: restaurar solo el suyo en cada uno, sin copiar los del otro); revisar las opciones de `import` en un ensayo antes (la doc solo muestra `--keep-host`, pensado para agentes cloud).
-5. Verificar sesiones, perfiles, memoria (plugin `project-memory`, Hindsight), cron y bots de mensajería. Los tokens de bots solo pueden usarse en un Hermes a la vez: parar el de root antes de arrancar el nuevo.
+5. Verificar sesiones, perfiles, memoria (plugin `agora`, Hindsight), cron y bots de mensajería. Los tokens de bots solo pueden usarse en un Hermes a la vez: parar el de root antes de arrancar el nuevo.
 6. Recién con todo verificado y con confirmación explícita, retirar `/root/.hermes`.
 
 ## 10. Fases
@@ -196,10 +196,10 @@ Problema: hoy todo corre como root. Un agente con shell y navegador como root, o
 - Que `hermes gateway attach` funcione desde un servicio systemd de usuario sin sesión gráfica.
 - Rendimiento del SVG de la pizarra en celular.
 - Opciones reales de `hermes import` para una migración entre usuarios, y si permite restaurar un solo perfil del zip.
-- Cómo queda `project-memory`/Hindsight con un usuario por persona: qué usuario corre Hindsight y cómo se comparten las carpetas de proyecto sin abrir los privados.
+- Cómo queda `agora`/Hindsight con un usuario por persona: qué usuario corre Hindsight y cómo se comparten las carpetas de proyecto sin abrir los privados.
 - Comportamiento de `hermes gateway` cuando hay varios usuarios en el mismo host (puertos, lock files, `gateway.sock` por `HERMES_HOME`).
 - Que el asistente privado de una persona pueda recibir una petición del Hub (`chats.ask_private`) y devolver solo el extracto, sin que el crudo pase por la sesión compartida.
-- Cómo renombrar los bancos `person-<perfil>` a `person-<usuario>` en `project-memory` sin perder datos.
+- Cómo renombrar los bancos `person-<perfil>` a `person-<usuario>` en `agora` sin perder datos.
 
 ## 13. Chats compartidos entre usuarios (propuesta, sin implementar)
 
@@ -209,7 +209,7 @@ Pedido: los chats de un proyecto pueden ser compartidos por varias personas; el 
 
 - Hermes es **de un solo operador por diseño**: `SECURITY.md` define el "trust envelope" como todo lo que alcanza la cuenta de usuario del operador. No hay concepto de varias personas dentro de una misma sesión.
 - Las **salas de grupo** de Bot Mode (`groups.*`) son de 2 a 6 *bots* y **una sola persona humana** ("You"; el actor lo fija el servidor). No sirven para varias personas.
-- Los **proyectos** de Hermes son por perfil (`projects.db` de cada perfil). Lo que sí comparte un proyecto entre perfiles es el marcador en la carpeta que ya usa tu plugin `project-memory`. Ese marcador es la base natural de la identidad de un proyecto compartido.
+- Los **proyectos** de Hermes son por perfil (`projects.db` de cada perfil). Lo que sí comparte un proyecto entre perfiles es el marcador en la carpeta que ya usa tu plugin `agora`. Ese marcador es la base natural de la identidad de un proyecto compartido.
 - Conclusión: la capa de varias personas **la construye el Hub**; no hay una función de Hermes que reutilizar.
 
 ### Diseño
@@ -271,16 +271,16 @@ Bot Mode de Hermes dice "un Bot es un perfil". Este diseño dice "una persona es
 Consecuencias:
 
 - Los perfiles `alice` y `bob` de hoy **dejan de ser "la persona"** y pasan a ser el perfil principal dentro del `~/.hermes` de cada usuario Unix. Es lo que la migración (§9) ya hace.
-- **Choque real: `project-memory`.** El plugin nombra los bancos privados `person-<perfil>`. Si una persona tuviera varios perfiles (bots), su memoria se partiría. Propuesta: el banco privado se llama por **persona** (`person-<usuario Unix>`) y todos sus perfiles lo comparten; las notas propias de un bot irían a un banco aparte. Requiere tocar el plugin.
+- **Choque real: `agora`.** El plugin nombra los bancos privados `person-<perfil>`. Si una persona tuviera varios perfiles (bots), su memoria se partiría. Propuesta: el banco privado se llama por **persona** (`person-<usuario Unix>`) y todos sus perfiles lo comparten; las notas propias de un bot irían a un banco aparte. Requiere tocar el plugin.
 - La interfaz usa **"agente"** para lo que está dentro de una persona y reserva **"Bot"** por si más adelante se quieren especialistas con chat permanente. El chat principal de un proyecto **no es un Bot** (§14).
 - Si algún día se activan los bots, no cambia el aislamiento entre personas: viven dentro del usuario de cada una.
 
-## 16. A CORREGIR: choque entre `project-memory` y el esquema de usuarios/bots
+## 16. A CORREGIR: choque entre `agora` y el esquema de usuarios/bots
 
-Registrado el 2026-12-04. El plugin (`project_memory/`) asume **perfil = persona**. Con un usuario Unix por persona y, más adelante, varios perfiles (bots) por persona, falla en tres puntos:
+Registrado el 2026-12-04. El plugin (`plugin_agora/`) asume **perfil = persona**. Con un usuario Unix por persona y, más adelante, varios perfiles (bots) por persona, falla en tres puntos:
 
-1. **Banco privado por perfil.** `private_target(home, profile)` (`project_memory/core.py:211`) toma `bank_id_template` de `$HERMES_HOME/hindsight/config.json` y reemplaza `{profile}`; hoy da `person-<perfil>`. Corrección: banco privado **por persona** (un nombre fijo por usuario Unix, p. ej. `person-<usuario>`), compartido por todos sus perfiles; el banco propio de un bot, aparte. Cambia la plantilla que escribe `setup-profiles.sh` y la sustitución de `{profile}`. Migrar los bancos existentes (`person-alice`, `person-bob`) sin perder datos.
-2. **Identidad de administrador por nombre de perfil.** `is_admin` compara `self.profile in c["admin_profiles"]` (`project_memory/__init__.py`). Con varios perfiles por persona hay que identificar por persona (usuario Unix) o por perfil principal.
+1. **Banco privado por perfil.** `private_target(home, profile)` (`plugin_agora/core.py:211`) toma `bank_id_template` de `$HERMES_HOME/hindsight/config.json` y reemplaza `{profile}`; hoy da `person-<perfil>`. Corrección: banco privado **por persona** (un nombre fijo por usuario Unix, p. ej. `person-<usuario>`), compartido por todos sus perfiles; el banco propio de un bot, aparte. Cambia la plantilla que escribe `setup-profiles.sh` y la sustitución de `{profile}`. Migrar los bancos existentes (`person-alice`, `person-bob`) sin perder datos.
+2. **Identidad de administrador por nombre de perfil.** `is_admin` compara `self.profile in c["admin_profiles"]` (`plugin_agora/__init__.py`). Con varios perfiles por persona hay que identificar por persona (usuario Unix) o por perfil principal.
 3. **Cola de propuestas compartida.** `Queue(c["queue_path"])` es un SQLite compartido entre perfiles; con usuarios Unix distintos necesita ruta común con permisos de grupo, y definir qué usuario corre el servidor Hindsight. Conecta con el pendiente de §12.
 
 Nada de esto se toca todavía: solo documentación.

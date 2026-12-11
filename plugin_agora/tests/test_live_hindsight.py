@@ -1,5 +1,5 @@
 """Integración contra un Hindsight real. Se salta sin HINDSIGHT_TEST_URL.
-   HINDSIGHT_TEST_URL=http://127.0.0.1:8888 python -m pytest project_memory/tests -q"""
+   HINDSIGHT_TEST_URL=http://127.0.0.1:8888 python -m pytest plugin_agora/tests -q"""
 
 import json
 import os
@@ -7,8 +7,8 @@ import uuid
 
 import pytest
 
-import project_memory as pm
-from project_memory.tests.test_project_memory import FakeCtx, FakeHermes, turn
+import plugin_agora as pm
+from plugin_agora.tests.test_plugin_agora import FakeCtx, FakeHermes, turn
 
 URL = os.environ.get("HINDSIGHT_TEST_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="sin HINDSIGHT_TEST_URL")
@@ -28,7 +28,7 @@ def test_propose_verify_recall_against_real_server(tmp_path, monkeypatch):
     alice, bob, otro = ctxs["alice"], ctxs["bob"], ctxs["otro"]
 
     bob.commands["project"](f"use {project}", source=None, session_id="a1")
-    res = json.loads(bob.tools["project_memory_propose"](
+    res = json.loads(bob.tools["agora_propose"](
         {"content": "El equipo decidió desplegar Inari en Hetzner con Docker Compose.", "kind": "decision"},
         session_id="a1"))
     assert turn(bob, "a1", "¿dónde se despliega Inari?") is None  # todavía pendiente
@@ -42,9 +42,9 @@ def test_propose_verify_recall_against_real_server(tmp_path, monkeypatch):
 
     # Hecho escueto: en modo "concise" Hindsight lo descartaba entero (caso "as=d" reportado).
     alice.commands["project"](f"use {project}", source=None, session_id="g1")
-    short = json.loads(alice.tools["project_memory_propose"]({"content": "as=d", "kind": "fact"}, session_id="g1"))
+    short = json.loads(alice.tools["agora_propose"]({"content": "as=d", "kind": "fact"}, session_id="g1"))
     assert "verificada" in alice.commands["project"](f"verify {short['id']}", source=None, session_id="g1")
-    found = json.loads(bob.tools["project_memory_recall"]({"query": "¿cuánto vale as?"}, session_id="a1"))
+    found = json.loads(bob.tools["agora_recall"]({"query": "¿cuánto vale as?"}, session_id="a1"))
     assert "as=d" in found["memories"], found
 
     async def texts(client):

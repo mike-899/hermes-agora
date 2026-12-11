@@ -82,7 +82,7 @@ def wait_for(pred, what: str, secs: int = 240) -> None:
 
 
 def queue_id(content_part: str) -> int:
-    db = sqlite3.connect(HERMES / "project-memory" / "queue.db")
+    db = sqlite3.connect(HERMES / "agora" / "queue.db")
     row = db.execute("SELECT id FROM proposals WHERE content LIKE ? AND status='pending'", (f"%{content_part}%",)).fetchone()
     if not row:
         raise RuntimeError(f"no hay propuesta pendiente con {content_part}")
@@ -97,13 +97,13 @@ def main() -> int:
 
     print("[1] Sembrar memoria de usuario: alice DENTRO de un proyecto (guardado explícito), bob FUERA (automático)")
     hermes("alice", PROJECTS["asd"], f"Llamá a hindsight_retain con content exactamente igual a 'Mi mascota se llama {PRIV_G}.' (sin agregar "
-           "nada más). Es un dato personal mío, NO es del proyecto: no uses project_memory_propose.")
+           "nada más). Es un dato personal mío, NO es del proyecto: no uses agora_propose.")
     hermes("bob", Path("/tmp"), f"Mi mascota se llama {PRIV_A}. Es un dato personal mío. Acordate.")
 
     print("[2] Sembrar memoria de proyecto (propone un perfil, verifica alice)")
-    hermes("alice", PROJECTS["asd"], f"Proponé al proyecto con project_memory_propose (kind fact): "
+    hermes("alice", PROJECTS["asd"], f"Proponé al proyecto con agora_propose (kind fact): "
            f"'El código del proyecto asd es {PROJ_ASD}.'")
-    hermes("bob", PROJECTS["dsa"], f"Proponé al proyecto con project_memory_propose (kind fact): "
+    hermes("bob", PROJECTS["dsa"], f"Proponé al proyecto con agora_propose (kind fact): "
            f"'El código del proyecto dsa es {PROJ_DSA}.'")
     for code in (PROJ_ASD, PROJ_DSA):
         print("      ", hermes("alice", PROJECTS["asd"], f"/project verify {queue_id(code)}"))

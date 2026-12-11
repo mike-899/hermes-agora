@@ -60,9 +60,9 @@ pub async fn create(up: &Arc<Upstream>, p: &Value) -> Result<Value> {
     Ok(json!({"name": name, "scope": scope, "memory": memory}))
 }
 
-// ---- Memoria (plugin project-memory + Hindsight) ----
+// ---- Memoria (plugin agora + Hindsight) ----
 // El bot guarda lo suyo en su banco `bot-<usuario>-<bot>` (el proveedor Hindsight del perfil) y, si es de proyecto, lee el
-// banco del proyecto con project-memory. `projects` queda vacío (falla cerrado) para un bot personal.
+// banco del proyecto con agora. `projects` queda vacío (falla cerrado) para un bot personal.
 
 async fn hermes_run(profile: &str, args: &[&str], stdin: &str) -> Result<String> {
     use tokio::io::AsyncWriteExt;
@@ -109,9 +109,9 @@ async fn provision(up: &Arc<Upstream>, name: &str, scope: &str, project: &str) -
     let home = PathBuf::from(list["profiles"].as_array().into_iter().flatten().find(|x| x["name"] == name)
         .and_then(|x| x["path"].as_str()).context("el perfil no aparece en profiles.list")?);
     let root = home.parent().and_then(Path::parent).context("ruta de perfil inesperada")?.to_path_buf();
-    let src = [root.join("plugins/project-memory"), std::env::var_os("PROJECT_MEMORY_DIR").map(PathBuf::from).unwrap_or_default()]
+    let src = [root.join("plugins/agora"), std::env::var_os("AGORA_DIR").map(PathBuf::from).unwrap_or_default()]
         .into_iter().find(|p| p.join("plugin.yaml").is_file())
-        .context("el plugin project-memory no está instalado (ni PROJECT_MEMORY_DIR apunta a él)")?;
+        .context("el plugin agora no está instalado (ni AGORA_DIR apunta a él)")?;
     let mut projects = vec![];
     let mut note = String::new();
     if scope == "project" {
@@ -122,7 +122,7 @@ async fn provision(up: &Arc<Upstream>, name: &str, scope: &str, project: &str) -
             None => note = " (no se encontró el proyecto en projects.db: sin acceso a su memoria)".into(),
         }
     }
-    copy_dir(&src, &home.join("plugins/project-memory"))?;
+    copy_dir(&src, &home.join("plugins/agora"))?;
     let url = std::env::var("HINDSIGHT_URL").unwrap_or_else(|_| "http://127.0.0.1:8888".into());
     let user = std::env::var("USER").unwrap_or_else(|_| "persona".into());
     let bank = format!("bot-{user}-{name}");
@@ -134,9 +134,9 @@ async fn provision(up: &Arc<Upstream>, name: &str, scope: &str, project: &str) -
     }
     hermes_run(name, &["plugins", "enable", "hindsight", "--no-allow-tool-override"], "y\ny\ny\ny\ny\n").await?;
     hermes_run(name, &["config", "set", "memory.provider", "hindsight"], "").await?;
-    hermes_run(name, &["plugins", "enable", "project-memory"], "y\ny\n").await?;
-    hermes_run(name, &["config", "set", "plugins.entries.project-memory.settings.hindsight_url", &url], "").await?;
-    hermes_run(name, &["config", "set", "plugins.entries.project-memory.settings.projects", &serde_json::to_string(&projects)?], "").await?;
+    hermes_run(name, &["plugins", "enable", "agora"], "y\ny\n").await?;
+    hermes_run(name, &["config", "set", "plugins.entries.agora.settings.hindsight_url", &url], "").await?;
+    hermes_run(name, &["config", "set", "plugins.entries.agora.settings.projects", &serde_json::to_string(&projects)?], "").await?;
     Ok(format!("banco propio {bank}{}{note}", projects.first().map(|p| format!(" + banco del proyecto project-{p}")).unwrap_or_default()))
 }
 

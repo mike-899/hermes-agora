@@ -7,10 +7,10 @@ cargo build --release --manifest-path hub/Cargo.toml
 install -Dm755 hub/target/release/hub ~/.local/bin/hub
 (cd web && npm ci && npm run build)            # genera web/build
 
-mkdir -p ~/.config/hermes-hub ~/.config/systemd/user
-cat > ~/.config/hermes-hub/7001.env <<'ENV'
+mkdir -p ~/.config/agora-hub ~/.config/systemd/user
+cat > ~/.config/agora-hub/7001.env <<'ENV'
 HUB_ADDR=127.0.0.1:7001          # en el servidor: la IP de Tailscale
-HUB_STATE=/home/USUARIO/.local/state/hermes-hub-7001
+HUB_STATE=/home/USUARIO/.local/state/agora-hub-7001
 HUB_WEB=/ruta/a/web/build
 HERMES_BIN=/ruta/absoluta/a/hermes
 HUB_PUBLIC_URL=https://hub.ejemplo.ts.net   # opcional: URL que lleva el QR de `hub pair`

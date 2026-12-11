@@ -127,7 +127,7 @@ HERMES_RELEASE=$(printf %q "${HERMES_RELEASE:-latest}")
 EOF
 DEST='$HOME/.cache/hermes-agora-installer'
 R "rm -rf $DEST && mkdir -p $DEST"
-(cd "$SRC" && tar -cz installer project_memory deploy) | R "tar -xz -C $DEST"
+(cd "$SRC" && tar -cz installer plugin_agora deploy) | R "tar -xz -C $DEST"
 R "cat > $DEST/installer/answers.env" < "$WORK/answers.env"
 
 # ---------- 7. instalación con progreso ----------

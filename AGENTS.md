@@ -1,4 +1,4 @@
-# Hermes Agora · guía para agentes
+# Agora · guía para agentes
 
 Instrucciones para agentes de código (Claude Code, Codex, etc.) y para quien contribuya. `CLAUDE.md` es un enlace simbólico a este archivo: editá solo `AGENTS.md`.
 
@@ -12,13 +12,13 @@ Instrucciones para agentes de código (Claude Code, Codex, etc.) y para quien co
 |---|---|---|
 | **hermes-agora** | El proyecto entero: Hermes personalizado para trabajar cómodo en muchas cosas | este repo |
 | **Hermes** | Hermes de fábrica (`NousResearch/hermes-agent`) | upstream, no vive acá |
-| **Plugin-Agora** | El plugin de Hermes (proyectos, memoria, personas) | `project_memory/` (nombre viejo: `project-memory`) |
+| **Plugin-Agora** | El plugin de Hermes (proyectos, memoria, personas) | `plugin_agora/` |
 | **Agora-Desktop** | La app: web + shell de escritorio y Android | `web/`, `shell/` |
 | **Agora-Hub** | El servidor entre las apps y Hermes | `hub/` |
 | **Agora-CLI** | `agora --help`: el CLI para administrar todo | `installer/agora` (mínimo: `status`, `pair`, `devices`, `revoke`) |
 | **extra** | Cosas que hicimos pero que no son parte de hermes-agora | ver `ToDo.md` |
 
-Los nombres viejos (`project-memory`, `hermes-hub`, «Hermes Agora» para la app) se renombran a medida que se toquen.
+Renombres hechos: `project-memory` → `agora` (plugin), `hermes-hub` → `agora-hub`, «Hermes Agora» → «Agora». Siguen con nombre viejo por compatibilidad de las apps instaladas: el identificador `app.hermes.shell`, la URL del repo y la clave del updater.
 
 ### Conceptos
 
@@ -52,7 +52,7 @@ Reglas: una persona = un usuario Unix, siempre; ningún texto del producto dice 
 | `hub/src/` (resto) | `mcp.rs` (herramientas MCP), `bots.rs`, `views.rs` (setup y vistas), `commons.rs`, `ui.rs` (temas y widgets), `wb.rs` (pizarra), `upstream.rs` (gateway) |
 | `web/src/lib/` | `hub.svelte.ts` (WS JSON-RPC), `chat.svelte.ts`, `widgets.ts`, `view/`, `wb/` (pizarra), `ui/` |
 | `shell/src-tauri/` | App Tauri 2: `src/update.rs` (updater de escritorio), `gen/android/` (`Updater.kt`) |
-| `project_memory/` | Plugin-Agora: proyectos, memoria y personas (tests en `tests/`) |
+| `plugin_agora/` | Plugin-Agora: proyectos, memoria y personas (tests en `tests/`) |
 | `scripts/` | `release.sh` y utilidades |
 | `docs/` | `index.html` (landing de GitHub Pages), `img/`, `hermes-desktop/` (plan, estado, despliegue) |
 

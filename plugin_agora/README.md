@@ -1,4 +1,4 @@
-# project-memory
+# agora
 
 Plugin de Hermes que agrega memoria compartida por proyecto encima de Hindsight. Cubre las etapas 2, 3 y 4 del diseño: `/project use`, inyección por turno, cola de propuestas con verificación y detección por `.agora/project.yaml`.
 
@@ -31,7 +31,7 @@ Qué se comprobó con Hermes real:
 Copiá la carpeta en `$HERMES_HOME/plugins/` de cada perfil (`~/.hermes/plugins/` para el perfil por defecto, `~/.hermes/profiles/<nombre>/plugins/` para los demás) y habilitala:
 
 ```bash
-hermes -p bob plugins enable project-memory
+hermes -p bob plugins enable agora
 ```
 
 Config en el `config.yaml` de cada perfil:
@@ -39,7 +39,7 @@ Config en el `config.yaml` de cada perfil:
 ```yaml
 plugins:
   entries:
-    project-memory:
+    agora:
       settings:
         hindsight_url: http://localhost:8888
         projects: [inari, secundaria]     # en el perfil de Bob: [inari]
@@ -47,7 +47,7 @@ plugins:
         # opcionales: project_bank_template, inject_limit (6), queue_path, min_reranker (sin piso), timeout (10)
 ```
 
-La clave de Hindsight del plugin va en el `.env` del perfil como `PROJECT_MEMORY_HINDSIGHT_API_KEY`, separada de la del proveedor.
+La clave de Hindsight del plugin va en el `.env` del perfil como `AGORA_HINDSIGHT_API_KEY`, separada de la del proveedor.
 
 En la carpeta del proyecto, `.agora/project.yaml` (Agora-Hub lo escribe al crear el proyecto o asociarle carpeta):
 
@@ -72,13 +72,13 @@ Eso deja `bank_id_template: person-{person}` (la persona es el usuario Unix; tod
 
 ### Cola común entre usuarios Unix
 
-La cola es un SQLite. Con varios usuarios tiene que estar en un directorio de grupo. Se configura con la variable de entorno `PROJECT_MEMORY_QUEUE_PATH` (en el entorno de cada gateway) o con el setting `queue_path`; el setting manda. Preparación, **como administrador del servidor** (esto no lo hace el plugin ni los scripts):
+La cola es un SQLite. Con varios usuarios tiene que estar en un directorio de grupo. Se configura con la variable de entorno `AGORA_QUEUE_PATH` (en el entorno de cada gateway) o con el setting `queue_path`; el setting manda. Preparación, **como administrador del servidor** (esto no lo hace el plugin ni los scripts):
 
 ```bash
 sudo groupadd hermes-mem
 sudo usermod -aG hermes-mem alice && sudo usermod -aG hermes-mem bob   # y volver a iniciar sus sesiones/servicios
 sudo install -d -m 2770 -g hermes-mem /srv/hermes-shared                # setgid: los archivos nuevos heredan el grupo
-# cada usuario: PROJECT_MEMORY_QUEUE_PATH=/srv/hermes-shared/queue.db
+# cada usuario: AGORA_QUEUE_PATH=/srv/hermes-shared/queue.db
 ```
 
 La cola ya se crea con modo 660. SQLite también crea `queue.db-wal`/`-journal` junto al archivo: por eso el directorio (y no solo el archivo) necesita grupo y setgid, y `umask 007` en los servicios. Qué usuario corre Hindsight sigue sin decidirse (PLAN §12).
@@ -89,7 +89,7 @@ La cola ya se crea con modo 660. SQLite también crea `queue.db-wal`/`-journal` 
 | --- | --- |
 | Cualquier sesión | `/project use inari`, `/project show`, `/project clear` |
 | Solo sesión local (CLI/TUI/desktop) y perfil admin | `/project pending`, `/project verify <id>`, `/project reject <id>` |
-| El agente | `project_memory_recall`, `project_memory_propose`, `project_memory_status` |
+| El agente | `agora_recall`, `agora_propose`, `agora_status` |
 
 
 ### Memoria privada y proyectos: cómo se mantiene separada
@@ -106,10 +106,10 @@ Hindsight extrae hechos con un LLM y a veces pierde un dato opaco (un código su
 
 `tests/e2e_isolation.py` corre la matriz completa (2 perfiles × 2 proyectos) contra Hermes y Hindsight reales, con códigos aleatorios, y comprueba que la memoria de usuario es privada pero visible desde cualquier proyecto, y que la de proyecto es visible para todos los perfiles solo dentro de su proyecto: `python tests/e2e_isolation.py` (con un Python que tenga `hindsight-client`).
 
-Pruebas unitarias, desde la carpeta que contiene `project_memory/`:
+Pruebas unitarias, desde la carpeta que contiene `plugin_agora/`:
 
 ```bash
-python -m pytest project_memory/tests -q    # lógica y, con HINDSIGHT_TEST_URL, Hindsight real
+python -m pytest plugin_agora/tests -q    # lógica y, con HINDSIGHT_TEST_URL, Hindsight real
 ```
 
 
@@ -133,13 +133,13 @@ Leí Hermes (`NousResearch/hermes-agent`, commit `3f5a11f6`, 17 nov 2026) y Hind
 ### Cambios al diseño
 
 1. **Lista `projects` por perfil, que falla cerrada.** Con el diseño original, el perfil de Bob podía hacer `/project use secundaria`, o un repo clonado con un `.agora/project.yaml` falso podía apuntarlo a otro banco. Ahora un perfil solo ve los proyectos de su lista, y una lista vacía significa ningún proyecto.
-2. **La cola es compartida entre perfiles.** `ctx.state` es por perfil, así que la cola no puede vivir ahí: si Bob propone, vos tenés que ver la propuesta. Va en `queue_path` (por defecto `~/.hermes/project-memory/queue.db`), fuera de `profiles/`.
+2. **La cola es compartida entre perfiles.** `ctx.state` es por perfil, así que la cola no puede vivir ahí: si Bob propone, vos tenés que ver la propuesta. Va en `queue_path` (por defecto `~/.hermes/agora/queue.db`), fuera de `profiles/`.
 3. **Filtro de credenciales** al proponer (prefijos `sk-`, `ghp_`, `AKIA`, JWT, `password=`...). Es una ayuda, no reemplaza la revisión.
 4. **Sin piso de relevancia por defecto.** Probé `reranker >= 0.25`, como sugiere la guía del proveedor, pero el reranker local le da ~0,003 a un hecho escueto y verificado (`as=d` frente a "¿cuánto vale as?") y lo descartaba. Como el banco del proyecto es chico y curado, se inyectan los 6 más relevantes sin corte. `min_reranker` lo vuelve a activar, solo para la inyección automática.
 5. **Si publicar falla, la propuesta vuelve a pendiente**, así no se pierde.
 6. **Los proyectos nativos de Hermes cuentan.** Si la conversación está dentro de un proyecto de Hermes (Desktop → Proyectos, `$HERMES_HOME/projects.db`), se usa su slug. Orden: `/project use` > proyecto de Hermes > `.agora/project.yaml`. Los proyectos nativos son por perfil: dos perfiles comparten memoria cuando sus proyectos tienen el mismo slug (`asd`) y los dos lo tienen en `projects`. `"*"` en `projects` habilita cualquier proyecto.
 7. **El banco del proyecto guarda texto literal.** Al verificar, el plugin configura el banco con `retain_extraction_mode: verbatim` y `enable_observations: false`. En el modo por defecto, el LLM de Hindsight decide qué guardar: descartó `as=d` entero y agregó hechos derivados que nadie verificó ("Gaël propuso el hecho…").
-8. **Aviso en cada turno.** Cuando hay proyecto activo, el turno lleva una nota que dice que la memoria del proyecto se escribe con `project_memory_propose`. Sin esa nota, el agente usaba `hindsight_retain` o `memory`, que son privados: `as=d` terminó en `person-alice` y por eso aparecía en otros proyectos.
+8. **Aviso en cada turno.** Cuando hay proyecto activo, el turno lleva una nota que dice que la memoria del proyecto se escribe con `agora_propose`. Sin esa nota, el agente usaba `hindsight_retain` o `memory`, que son privados: `as=d` terminó en `person-alice` y por eso aparecía en otros proyectos.
 
 ### Riesgos que quedan
 

@@ -35,7 +35,7 @@ async fn spawn() -> Result<Conn> {
     let tx = child.stdin.take().context("sin stdin")?;
     let rx = BufReader::new(child.stdout.take().context("sin stdout")?).lines();
     let mut c = Conn { _child: child, tx, rx, next: 1 };
-    rpc(&mut c, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "hermes-hub", "version": "0"}})).await?;
+    rpc(&mut c, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "agora-hub", "version": "0"}})).await?;
     c.tx.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n").await?;
     Ok(c)
 }

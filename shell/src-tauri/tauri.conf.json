@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hermes Agora",
+  "productName": "Agora",
   "version": "0.2.0-rc1",
   "identifier": "app.hermes.shell",
   "build": {
@@ -10,7 +10,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Hermes Agora",
+        "title": "Agora",
         "width": 1200,
         "height": 800,
         "minWidth": 360,

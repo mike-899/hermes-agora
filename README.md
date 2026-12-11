@@ -1,12 +1,12 @@
 <div align="center">
 
-# Hermes Agora
+# Agora
 
 **El escritorio propio de [Hermes](https://github.com/NousResearch/hermes-agent): chat, proyectos, widgets, pizarra y memoria por proyecto, en el navegador, en el escritorio y en el celular.**
 
 `v0.1.2` · Hub en Rust · Web en Svelte 5 · Shell en Tauri 2 · _server first_
 
-<img src="docs/img/tema-cocina-de-barrio.webp" alt="Hermes Agora con el tema «Cocina de barrio»" width="92%">
+<img src="docs/img/tema-cocina-de-barrio.webp" alt="Agora con el tema «Cocina de barrio»" width="92%">
 
 </div>
 
@@ -71,7 +71,7 @@ A la derecha siempre ves dónde estás y qué está consumiendo el agente: el **
 
 ## Funciones
 
-> **Depende del plugin `project_memory`.** El escritorio (y Android) es solo un cliente del Hub: los **proyectos**, su memoria aislada y todo lo que cuelga de ellos requieren el plugin [`project_memory/`](project_memory) instalado en Hermes y el Hub conectado a ese mismo Hermes. Sin el plugin, el chat funciona pero sin proyectos ni memoria por proyecto.
+> **Depende del plugin `plugin_agora`.** El escritorio (y Android) es solo un cliente del Hub: los **proyectos**, su memoria aislada y todo lo que cuelga de ellos requieren el plugin [`plugin_agora/`](plugin_agora) instalado en Hermes y el Hub conectado a ese mismo Hermes. Sin el plugin, el chat funciona pero sin proyectos ni memoria por proyecto.
 
 - **Chat en streaming** con razonamiento, herramientas, aprobaciones, clarify/secret y reanudación tras cortes de conexión.
 - **Proyectos** con tema propio, adjuntos y descargas.
@@ -79,7 +79,7 @@ A la derecha siempre ves dónde estás y qué está consumiendo el agente: el **
 - **Pizarra** SVG propia por proyecto, editable por vos y por el agente.
 - **Bots**: perfiles de Hermes con memoria y alcance propios (personales o de proyecto).
 - **Chats compartidos** entre personas, con consentimiento del dueño.
-- **Memoria por proyecto** ([`project_memory/`](project_memory)): plugin de Hermes sobre Hindsight, con bancos aislados por persona y por proyecto.
+- **Memoria por proyecto** ([`plugin_agora/`](plugin_agora)): plugin de Hermes sobre Hindsight, con bancos aislados por persona y por proyecto.
 - **Tipos de chat y vistas personalizadas** que el agente puede definir.
 - **Cambiar de Hub** desde la pantalla de acceso (dirección o enlace de emparejamiento) y **actualización automática** en escritorio (AppImage firmado) y Android (APK verificado por sha256).
 
@@ -92,7 +92,7 @@ A la derecha siempre ves dónde estás y qué está consumiendo el agente: el **
 | `hub/` | Hub en Rust (axum): proxy al gateway, tokens, MCP, widgets, bots, pizarra |
 | `web/` | Interfaz SvelteKit estática (la sirve el Hub) |
 | `shell/` | App Tauri 2: escritorio y Android (abre la web del Hub) |
-| `project_memory/` | Plugin de memoria por proyecto para Hermes |
+| `plugin_agora/` | Plugin de memoria por proyecto para Hermes |
 | `deploy/` | Servicio systemd del Hub |
 | `scripts/` | `release.sh` (versión compartida + publicación de updates) y utilidades |
 | `docs/hermes-desktop/` | Plan, estado, despliegue y notas por fase |

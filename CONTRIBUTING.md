@@ -1,4 +1,4 @@
-# Contribuir a Hermes Agora
+# Contribuir a Agora
 
 ¡Gracias por querer sumar! Esta guía te lleva de cero a un pull request.
 
@@ -32,7 +32,7 @@ Para iterar en la web: `cd web && npm run dev`.
    ```bash
    (cd web && npm run check && npm test)
    cargo test --manifest-path hub/Cargo.toml
-   python -m pytest project_memory/tests      # si tocaste el plugin
+   python -m pytest plugin_agora/tests      # si tocaste el plugin
    ```
 
 4. Si tocaste el shell o Android, compilá como indica `AGENTS.md` y decí en el PR qué probaste y en qué dispositivo.

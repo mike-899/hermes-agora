@@ -27,7 +27,7 @@
 </form>
 <script>
   // La interfaz es la misma que la del navegador: este shell solo recuerda la dirección del Hub y navega a ella.
-  const KEY = 'hermes-hub-url'
+  const KEY = 'agora-hub-url'
   // Android: HermesNative (SharedPreferences + escáner de QR). Escritorio: solo localStorage y pegar el enlace.
   const nat = window.HermesNative
   const get = () => { try { return (nat && nat.get(KEY)) || localStorage.getItem(KEY) } catch { return null } }
