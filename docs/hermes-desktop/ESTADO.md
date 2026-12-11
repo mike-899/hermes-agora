@@ -23,12 +23,12 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - UI: carga árbol de proyectos real y el historial de un chat existente.
 - `session.events.since(last_seen=0)` justo después de un turno devolvió `count: 0` con `latest_seq: 12`: el buffer de replay parece liberarse al terminar el turno. El replay sirve para cortes a mitad de turno; tras el turno, el historial es la verdad. **Sin verificar** el replay real con corte a mitad de turno en esta implementación.
 
-## Plugin `project-memory` (§16 del plan)
+## Plugin `agora` (§16 del plan)
 - Banco privado por persona: la plantilla admite `{person}` (= usuario Unix); `{profile}` sigue funcionando. Para la instalación con un usuario por persona usar `"bank_id_template": "person-{person}"`.
 - Admin por persona: setting `admin_persons` (usuarios Unix); `admin_profiles` se mantiene por compatibilidad.
 - La cola ya se crea con permisos 660 (grupo común); falta decidir qué usuario corre Hindsight (§12).
 - `scripts/setup-profiles.sh` (entorno local de prueba, dos perfiles bajo un mismo usuario) **no se cambió**: ahí `{person}` juntaría los bancos de `alice` y `bob`.
-- 2026-12-06: se sacó lo que solo servía para Hermes original o para migrar (`spike/`, panel `desktop/` + `dashboard/` para el Desktop de Hermes, `migrate_private_banks.py`, `SPIKE.md`). Pytest del plugin en verde. Después: el plugin solo identifica por persona (`admin_persons`, `{person}`, autor y verificador = usuario Unix) y los bots se marcan con `ui_meta['agora']` (sin `hermes-bots`/`hermes-hub`). Pytest y `cargo test` en verde; **sin probar en vivo** crear/listar bots contra el gateway.
+- 2026-12-06: se sacó lo que solo servía para Hermes original o para migrar (`spike/`, panel `desktop/` + `dashboard/` para el Desktop de Hermes, `migrate_private_banks.py`, `SPIKE.md`). Pytest del plugin en verde. Después: el plugin solo identifica por persona (`admin_persons`, `{person}`, autor y verificador = usuario Unix) y los bots se marcan con `ui_meta['agora']` (sin `hermes-bots`/`agora-hub`). Pytest y `cargo test` en verde; **sin probar en vivo** crear/listar bots contra el gateway.
 
 ## Fase 2 + servidor MCP (2026-12-04)
 
@@ -43,7 +43,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
   hub pair hermes-agent          # copiar el token
   hermes mcp add hermes-ui --url http://127.0.0.1:7001/mcp --auth header
   ```
-  (o en `config.yaml`: `mcp_servers.hermes-ui.url` + `headers.Authorization: "Bearer ${HERMES_HUB_TOKEN}"`).
+  (o en `config.yaml`: `mcp_servers.hermes-ui.url` + `headers.Authorization: "Bearer ${AGORA_HUB_TOKEN}"`).
 - Pendiente: protección contra bucles en `chats_send`; contexto de chat automático.
 
 ### Widgets paramétricos (`hub/src/ui.rs`, `web/src/lib/widgets.ts`, `widgetHost.ts`)
@@ -57,11 +57,11 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - Hub: al conectarse al gateway anuncia `client.capabilities {server_requests: true}` (sin eso el gateway falla de entrada aprobaciones/clarify/secret). Revocar cierra las conexiones del dispositivo en ≤3 s. `hub pair` imprime un QR con `<HUB_PUBLIC_URL|http://HUB_ADDR>/#token=…`; la web lee `#token=`, inicia sesión y limpia el fragmento.
 - Despliegue: `deploy/hub@.service` + `deploy/README.md`.
 - Web: setup guiado de proyecto (modal), tarjetas clarify/secret (respuesta con frame JSON-RPC del mismo id), barra de estado (modo, tokens, contexto), tokens `--dark-*` para paleta oscura por proyecto, composer que crece en Firefox. El costo por chat no viene en `session.usage` del gateway; se muestra el del proyecto.
-- Plugin: `scripts/setup-profiles.sh` con `MODE=per-user`, `PROJECT_MEMORY_QUEUE_PATH`.
+- Plugin: `scripts/setup-profiles.sh` con `MODE=per-user`, `AGORA_QUEUE_PATH`.
 
 ### MCP conectado al Hermes local (2026-12-04)
-- Estado del Hub en `~/.local/state/hermes-hub` (antes en un directorio temporal). Dispositivos: `browser-test`, `mcp-test`, `hermes-agent`.
-- `~/.hermes/.env`: `HERMES_HUB_TOKEN`; `config.yaml`: `mcp_servers.hermes-ui` (url + `Authorization: Bearer ${HERMES_HUB_TOKEN}`). Respaldo: `~/.hermes/config.yaml.bak-hub`.
+- Estado del Hub en `~/.local/state/agora-hub` (antes en un directorio temporal). Dispositivos: `browser-test`, `mcp-test`, `hermes-agent`.
+- `~/.hermes/.env`: `AGORA_HUB_TOKEN`; `config.yaml`: `mcp_servers.hermes-ui` (url + `Authorization: Bearer ${AGORA_HUB_TOKEN}`). Respaldo: `~/.hermes/config.yaml.bak-hub`.
 - `hermes mcp test hermes-ui`: conecta y descubre 9 herramientas.
 - Turno real con Haiku (5,4 s): el agente llamó `widget_list`, encontró `kpi` y respondió con el bloque ```widget; la app lo dibujó.
 - Sin verificar: qué hace Hermes en un turno si el Hub está apagado.
@@ -72,9 +72,9 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - **Widgets incluidos** (`hub/builtin/`, reemplazables guardando uno con el mismo id): `descargar`, `secrets` (archivo temporal 0600 en `$HUB_STATE/secrets`, TTL 10 min, MCP `secrets_delete`), `graficador` (bar/pie/candle/line/function 2D y 3D), `diagramador` (SVG + sliders/checkboxes). Fórmulas con parser propio (`builtin/expr.js`, sin eval).
 
 ## Bots (2026-12-04)
-- **Qué es**: un bot = perfil de Hermes con `ui_meta['hermes-bots']` (lo lee el Desktop original) y alcance propio en `ui_meta['hermes-hub']` (`personal` o `project`+id). Código: `hub/src/bots.rs`; web: `lib/bots.svelte.ts`, `ui/BotForm.svelte`.
+- **Qué es**: un bot = perfil de Hermes con `ui_meta['hermes-bots']` (lo lee el Desktop original) y alcance propio en `ui_meta['agora']` (`personal` o `project`+id). Código: `hub/src/bots.rs`; web: `lib/bots.svelte.ts`, `ui/BotForm.svelte`.
 - **Un gateway por perfil** (`profile_mismatch` si no): el Hub se conecta al gateway del bot bajo demanda (`Upstream::ensure_link`), enruta sus sesiones por `session_id` y suelta la conexión a los 15 min sin uso (no apaga el gateway). Métodos `hub.bot.list|create|chat`; Bot Chat = `session.create(title="Bot Chat")` (idempotente); `/new`/`/reset` → `session.compress`.
-- **Memoria**: al crear, `provision` copia el plugin `project-memory` (de `<raíz>/plugins/` o `PROJECT_MEMORY_DIR`), escribe `hindsight/config.json` con banco propio `bot-<usuario>-<bot>` y configura `projects` = `[slug]` (bot de proyecto, slug leído de `<raíz>/projects.db`) o `[]` (personal). El plugin resuelve el proyecto de un bot con el `projects.db` de la persona (`core.native_project`).
+- **Memoria**: al crear, `provision` copia el plugin `agora` (de `<raíz>/plugins/` o `AGORA_DIR`), escribe `hindsight/config.json` con banco propio `bot-<usuario>-<bot>` y configura `projects` = `[slug]` (bot de proyecto, slug leído de `<raíz>/projects.db`) o `[]` (personal). El plugin resuelve el proyecto de un bot con el `projects.db` de la persona (`core.native_project`).
 - **Probado**: turno con Haiku por el gateway del bot; `hindsight_retain` del bot cae solo en su banco (no en `person-*` ni `project-*`). **Sin probar**: bot de proyecto leyendo `project-<slug>` y cwd del proyecto (no hay proyectos en este gateway); la UI en navegador.
 - Límite: un bot de proyecto no guarda sus turnos en su banco propio (el plugin no retiene turnos dentro de un proyecto); lo propio se guarda con `hindsight_retain`.
 
@@ -114,6 +114,14 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 
 
 ## Pendientes y sin probar
+### QA en Docker y arreglos (2026-12-10, sin versionar)
+- Reporte, notas y estado de cada arreglo en [`QA.md`](QA.md). Instalador probado de punta a punta en Arch (Docker) con haiku, incluida la reinstalación encima. Arreglos de la web **sin verificar en pantalla** contra un Hub real.
+
+### Renombre, Agora-CLI y seguridad (sin versionar)
+- Renombre: `project_memory/` → `plugin_agora/` (plugin `agora`, herramientas `agora_recall/propose/status`, `AGORA_*`), `hermes-hub` → `agora-hub` (crate, `~/.config/agora-hub/`, asset `agora-hub-linux-x86_64.tar.gz`), «Hermes Agora» → «Agora». Se mantienen `app.hermes.shell`, la URL del repo y la clave del updater.
+- Agora-CLI: `agora project list|members|add-member|remove-member` (solo el admin del marcador edita) y `agora user add|remove` (solo el anfitrión). Probado con un marcador temporal; **sin probar**: `user add/remove` reales, `project list` contra un Hub vivo; borrar una persona no la saca de los `members`.
+- `hermes.system.fsRead/fsWrite`: solo rutas absolutas dentro de `$HOME`, canonicalizadas, sin `..` y sin carpetas sensibles (`.ssh`, `.gnupg`, `.config/agora-hub`, `.tauri`, `.hermes`…). Sin probar en la app real.
+- Tests: Hub 26, web 34, plugin 17 (+1 saltado), shell `rutas_sensibles`. Sin recompilar AppImage ni APK (cambió `productName`).
 (El plan de producto vive en `ToDo.md`; acá lo técnico sin probar.)
 
 ### Instalador (`install.sh`, `installer/`)
@@ -131,8 +139,8 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - [ ] Fase 8: probar en pantalla los modos `main` y `button` y los nodos `tabs`/`table`/`widget`.
 - [ ] Bot de proyecto leyendo `project-<slug>` y la UI de bots en navegador.
 
-### Plugin `project-memory`
-- [ ] Decidir qué usuario corre Hindsight (ruta común de la cola: `PROJECT_MEMORY_QUEUE_PATH` + grupo/setgid documentados en el README del plugin).
+### Plugin `agora`
+- [ ] Decidir qué usuario corre Hindsight (ruta común de la cola: `AGORA_QUEUE_PATH` + grupo/setgid documentados en el README del plugin).
 
 ### Servidor `el servidor`
 - [ ] Swapfile (~4 GB) o zram.
@@ -144,10 +152,10 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 ### Mejoras y fases siguientes
 - [x] Tema y widgets en `<proyecto>/.hermes-ui/` + índice SQLite (`rusqlite`), con migración. Sin probar en vivo: depende de que la web mande `cwd` en `chat.create` (o llamar `hub.project.register`); sin registro sigue en `$HUB_STATE`.
 - [x] Respuesta parcial tras refrescar: se reaplican los eventos posteriores al último `message.complete`. Falta probar con un corte real (posible duplicado si el historial ya trae el texto en curso).
-- [ ] Seguridad de widgets. Corrección: la nota vieja era falsa; solo los builtin corren nativos, el resto va en iframe sandbox sin `same-origin`, CSP sin red y permisos aprobados por widget (ya hecho; la aprobación ahora incluye hash de la plantilla). Falta: firmar widgets, que el Hub no deje al widget declarar sus propios permisos, restringir qué herramientas puede llamar `hermes.mcp`, guardar la aprobación en el Hub en vez de localStorage.
+- [x] Seguridad de widgets: aprobación guardada en el Hub (`hub.widget.approval.get/set`, clave = hash de plantilla + permisos + `mcp_tools`); allowlist `mcp_tools` por widget, chequeada en el Hub en `hub.mcp.call`. Falta: firmar widgets. Los widgets ya guardados sin `mcp_tools` pierden `hermes.mcp` hasta que se vuelvan a guardar. Sin probar en la UI real.
 - [x] `hermes.system.*` (Tauri): leer/escribir archivo, abrir, notificar, portapapeles; deny por defecto con diálogo nativo en cada llamada. Sin probar en la app real. Falta: computer use; verificar que Tauri permita invocar desde la página remota (quizá capability con `remote.urls`); `fsRead/fsWrite` sin restricción de rutas (solo la confirmación); `open` en Windows sin probar.
 - [x] API de widgets: vista, herramientas MCP y datos propios (`hermes.view/mcp/store`) ya existían.
-- [ ] Instrucciones de widgets bien implementadas. Hoy hay un parche: un párrafo agregado a `~/.hermes/SOUL.md` (respaldo en `SOUL.md.bak-hub`), global y que también afecta a Hermes Desktop. Opciones: contexto que el Hub antepone por sesión, o un skill/plugin de Hermes.
+- [x] Instrucciones de widgets: el Hub antepone `WIDGET_GUIDE` al primer `prompt.submit` de cada sesión (`take_guide`/`take_seed`). Falta: borrar a mano el párrafo viejo de `~/.hermes/SOUL.md` en cada instalación que lo tenga; sesiones abiertas por fuera del Hub no lo reciben.
 - [x] **Fase 6 — Pizarra**: SVG propia montada (botón «Pizarra» en el panel derecho), guardada por proyecto en el Hub (`hub.wb.get/set`), el agente dibuja con las tools MCP `wb_add_shape/add_text/get/clear` y se recarga con `hub.wb.changed`; deshacer/rehacer, redimensionar, editar texto (doble clic). Sin probar en pantalla. Pendiente: medir con «bench 500/2000» en celular real; `wb.add_latex` y rotación/selección múltiple no hechos.
 - [ ] Fase 7: falta el móvil (Android: NDK, `cmdline-tools`, targets de Rust, `cargo tauri android init`).
 - [x] **Chats compartidos**: roles, consentimiento y `chats_ask_private*` en `hub/src/commons.rs`; el actor ahora es el dispositivo del token (en MCP, solo `hermes-agent` puede actuar con `user`; `mcp.call` de widgets no tiene identidad y se rechaza). Entrega mediada por el dueño: tarjeta «Peticiones compartidas» (permitir/negar y escribir el extracto a mano), sin puente entre Hubs. Sin probar con dos Hubs/personas reales: crear un dispositivo por persona en el Hub `commons` (`hub pair <persona>`) y uno `hermes-agent`; el primer `commons.member.set` queda admin.
@@ -170,7 +178,6 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 ## Repo, README y pantalla de acceso (2026-12-04)
 - Pantalla de acceso: campo «Cambiar de Hub» (dirección o enlace de emparejamiento) y botón «Cerrar sesión» durante el setup. Sin probar en el shell: en escritorio/Android navegar a otro Hub no actualiza la dirección guardada por `launcher/index.html` (usar «Cambiar de Hub…» del menú de escritorio).
 - Setup del Home sin proyecto con carpeta: abre «Nuevo proyecto» (en el shell `prompt()` está bloqueado).
-- Se eliminaron `ToDo.md` (pasó a «Pendientes y sin probar» arriba) y `spike/`; `setup-profiles.sh` pasó a `scripts/`.
 - Capturas del README (`docs/img/`, 2x) tomadas con Chromium headless contra un Hub de pruebas en :7002 y haiku. Las variantes y la pizarra se publicaron por el endpoint MCP del Hub con las mismas herramientas (`view_patch`, `wb_*`), porque el MCP de Hermes de esta máquina apunta a :7001.
 
 ## v0.1.1 · limpieza, landing y guías
@@ -200,7 +207,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 
 ## Pizarra como tipo de chat, editor de imágenes y estilo por proyecto
 - **Pizarra** es un tipo de chat integrado (`pizarra`, modo `button`) en el desplegable «Nuevo»; se sacó el botón y el overlay de la barra derecha. Cada chat tiene su propia pizarra (archivo `wb-<view_id>.json`); el nodo de layout `whiteboard` la dibuja. El agente la lee y edita por MCP con `view=<su view id>`: `wb_get`, `wb_add_shape`, `wb_add_text`, `wb_update`, `wb_delete`, `wb_clear` (también aceptan `project`), con cambios en vivo (`hub.wb.changed`).
-- **Editor de imágenes** `web/src/lib/wb/ImageEditor.svelte` (lápiz, flecha, rectángulo, elipse, texto, recorte, exportar PNG) sobre el modelo `Board`. Props `{src, onsave(blob), oncancel?}`. Todavía no está cableado al composer.
+- **Editor de imágenes** `web/src/lib/wb/ImageEditor.svelte` (lápiz, flecha, rectángulo, elipse, texto, recorte, exportar PNG) sobre el modelo `Board`. Props `{src, onsave(blob), oncancel?}`. Cableado al composer (botón ✎ en el chip de imagen); el texto se escribe en un campo de la barra (sin `prompt()`, bloqueado en el shell).
 - **Estilo por proyecto**: `project_set_style` guarda en `theme.json` las claves `$css` (CSS anidado bajo `div.app`), `$layout` (`left/right/header` en false ocultan), `$bg` (imagen de fondo) y `$regions` (`top`/`bottom`, nodos de layout con widgets). CSS validado en Hub (`ui::css_check`) y otra vez en la web (`safeCss`): sin `@import`, `@font-face`, `<`, ni `url()` externo (solo `data:image/png|jpeg|webp|gif` o rutas `/…` del Hub). Los tokens también pasan por `css_check`. `project_set_theme` con `merge:false` conserva los `$…`.
 - Tests: Hub (`css_and_style`, `wb` update/delete) y web (`theme`, `drawEl`) en verde.
 - **Sin probar**: la pizarra de un chat con el agente real (haiku) y el dibujo en vivo; `ImageEditor` en navegador (pointer, recorte y exportación); CSS anidado en el WebKitGTK del shell y en Android; regiones con widgets; posición de la barra lateral (solo se puede ocultar, no mover); shell/APK no recompilados.
@@ -220,7 +227,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - Probado en contenedores: `detect.sh` y la fase `base` en Debian 13, Ubuntu 24.04 y Arch (Claude Code necesita `--allow-scripts` con npm nuevo); el paso Hermes en Debian 13 (Python 3.14, que exige el lockfile, `hermes --version` y `config set` como usuario). Sin probar: Hindsight, Hub, personas y emparejado (ver «Pendientes»).
 
 ## v0.2.0-rc1: Agora-CLI y miembros por proyecto
-- **Agora-CLI mínimo** (`installer/agora`, lo instala `run.sh` en `/usr/local/bin/agora`): `status`, `pair <nombre>`, `devices`, `revoke <nombre>`, `version`. Corre como la persona y lee `~/.config/hermes-hub/<puerto>.env`. `release.sh` le sube la versión.
+- **Agora-CLI mínimo** (`installer/agora`, lo instala `run.sh` en `/usr/local/bin/agora`): `status`, `pair <nombre>`, `devices`, `revoke <nombre>`, `version`. Corre como la persona y lee `~/.config/agora-hub/<puerto>.env`. `release.sh` le sube la versión.
 - **Miembros y admin en el marcador** `.agora/project.yaml` (reemplaza a `.hermes/project.yaml`, sin migración): `project`, `admin`, `members: [..]`. Agora-Hub lo escribe con `hub.project.mark` (admin = `$USER` del Hub) cuando la web crea un proyecto con carpeta o le asocia una; si ya existe no lo toca. Plugin-Agora: una persona usa el proyecto si es miembro/admin o el perfil lo tiene en `projects`; verifica el admin del marcador o quien esté en `admin_persons`. El instalador ya no pone a cada persona en `admin_persons`.
 - **Pre-releases**: `release.sh X.Y.Z-rcN` publica con `--prerelease` (las apps, que miran `/releases/latest`, no se actualizan a una rc). `HERMES_RELEASE=vX.Y.Z-rcN` hace que el instalador baje el Hub de ese tag.
 - Tests: plugin 17, Hub 25, web 33 en verde; `npm run check` con el error previo de `node:fs`.
