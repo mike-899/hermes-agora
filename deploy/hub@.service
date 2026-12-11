@@ -1,19 +1,20 @@
 # Hub de Hermes Desktop, una instancia por persona/puerto (unidad de usuario de systemd).
 #   cp deploy/hub@.service ~/.config/systemd/user/
 #   systemctl --user enable --now hub@7001      (la instancia %i = puerto o nombre de la persona)
-# Config en ~/.config/hermes-hub/%i.env (ver deploy/README.md). Para que arranque sin sesión: loginctl enable-linger $USER
+# Config en ~/.config/agora-hub/%i.env (ver deploy/README.md). Para que arranque sin sesión: loginctl enable-linger $USER
 [Unit]
 Description=Hermes Hub (%i)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-EnvironmentFile=%h/.config/hermes-hub/%i.env
+EnvironmentFile=%h/.config/agora-hub/%i.env
 ExecStart=%h/.local/bin/hub serve
 Restart=on-failure
 RestartSec=3
 
-# Endurecimiento que funciona en unidades de usuario (sin privilegios).
+# Endurecimiento de unidad de usuario. Las directivas de namespace (PrivateTmp, ProtectSystem, ReadWritePaths) fallan
+# con 226/NAMESPACE en contenedores sin capabilities: para esos entornos, un drop-in en ~/.config/systemd/user/hub@.service.d/override.conf las vacía (PrivateTmp=no, ProtectSystem=no, ReadWritePaths=).
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
