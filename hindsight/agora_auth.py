@@ -18,7 +18,7 @@ import hmac
 import os
 
 from hindsight_api.config import get_config
-from hindsight_api.extensions.operation_validator import OperationValidatorExtension, ValidationResult
+from hindsight_api.extensions.operation_validator import BankListResult, OperationValidatorExtension, ValidationResult
 from hindsight_api.extensions.tenant import AuthenticationError, Tenant as _Tenant, TenantContext, TenantExtension
 
 DEFAULT_KEYS = "/etc/agora/hindsight-keys"
@@ -100,6 +100,14 @@ class Validator(OperationValidatorExtension):
     def __init__(self, config):
         super().__init__(config)
         self.path = config.get("keys", DEFAULT_KEYS)
+
+    async def bank_list_scope(self, request_context):
+        return None  # sin esto el listado muestra todos los bancos; así pasa por filter_bank_list
+
+    async def filter_bank_list(self, ctx):
+        personas = set(load_keys(self.path).values())
+        who = getattr(ctx.request_context, "tenant_id", None)
+        return BankListResult(banks=[b for b in ctx.banks if allowed(who, b["bank_id"], personas)])
 
 
 # Todos los hooks validate_* y precheck (también los que agreguen versiones nuevas) pasan por _check.

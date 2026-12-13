@@ -124,6 +124,12 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 ### QA en Docker y arreglos (2026-12-10, sin versionar)
 - Reporte, notas y estado de cada arreglo en [`QA.md`](QA.md). Instalador probado de punta a punta en Arch (Docker) con haiku, incluida la reinstalación encima. Re-prueba sobre v0.2.0-rc2 publicada: la mayoría de los arreglos verificados; quedan C2, `revision_conflict`, foco del Texto del editor, `prompt()` en Home/pizarra y menores (ver `QA.md`). Sin probar: memoria entre personas, bots, widgets, commons.
 
+### Re-prueba de los últimos tres commits (2026-12-13)
+- Verde: Hub 32, web 36 (+1 error conocido de `expr.test.ts`), plugin 17, `agora_auth.py` ok. Menú de Configuración: los RPC `hub.settings.*` coinciden con `settings::dispatch` y el prefijo está permitido en `main.rs`.
+- Hindsight 1.3.2 real (Postgres `pgvector/pgvector:pg16`, `agora_auth`): sin clave o clave mala 401; bob contra `person-ana` 403 en stats, listar memorias, recall, retain, borrar y crear; ana en su banco 200 y en `person-bob` 403; `project-*` 200 para cualquiera autenticado. `hs-key.sh` en Debian: 600, idempotente, hash coincide.
+- Bug arreglado: `GET /v1/default/banks` listaba todos los bancos (nombres y metadatos de otras personas). El Validator ahora filtra el listado (`filter_bank_list`).
+- Sin probar: bancos de conocimiento (`knowledge-banks`, no usados por Agora, sin filtro por persona); retain con extracción real (sin LLM en la prueba); turnos con modelo.
+
 ### Renombre, Agora-CLI y seguridad (sin versionar)
 - Renombre: `project_memory/` → `plugin_agora/` (plugin `agora`, herramientas `agora_recall/propose/status`, `AGORA_*`), `hermes-hub` → `agora-hub` (crate, `~/.config/agora-hub/`, asset `agora-hub-linux-x86_64.tar.gz`), «Hermes Agora» → «Agora». Se mantienen `app.hermes.shell`, la URL del repo y la clave del updater.
 - Agora-CLI: `agora project list|members|add-member|remove-member` (solo el admin del marcador edita) y `agora user add|remove` (solo el anfitrión). Probado con un marcador temporal; **sin probar**: `user add/remove` reales, `project list` contra un Hub vivo; borrar una persona no la saca de los `members`.
