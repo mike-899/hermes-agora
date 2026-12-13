@@ -64,7 +64,7 @@ pub async fn create(up: &Arc<Upstream>, p: &Value) -> Result<Value> {
 // El bot guarda lo suyo en su banco `bot-<usuario>-<bot>` (el proveedor Hindsight del perfil) y, si es de proyecto, lee el
 // banco del proyecto con agora. `projects` queda vacío (falla cerrado) para un bot personal.
 
-async fn hermes_run(profile: &str, args: &[&str], stdin: &str) -> Result<String> {
+pub async fn hermes_run(profile: &str, args: &[&str], stdin: &str) -> Result<String> {
     use tokio::io::AsyncWriteExt;
     let bin = std::env::var("HERMES_BIN").unwrap_or_else(|_| "hermes".into());
     let mut child = tokio::process::Command::new(bin).args(["-p", profile]).args(args)
@@ -104,6 +104,40 @@ print(r[0] if r else '')";
     (out.status.success() && crate::ui::valid_id(&s)).then_some(s)
 }
 
+/// El bot usa la clave de Hindsight de su persona (sin ella Hindsight rechaza sus pedidos): se copia del
+/// `.env` de la persona al del perfil, si falta.
+fn copy_hindsight_key(root: &Path, home: &Path) -> Result<()> {
+    let src = std::fs::read_to_string(root.join(".env")).unwrap_or_default();
+    let dst_path = home.join(".env");
+    let dst = std::fs::read_to_string(&dst_path).unwrap_or_default();
+    let add: String = src.lines()
+        .filter(|l| l.starts_with("HINDSIGHT_API_KEY=") || l.starts_with("AGORA_HINDSIGHT_API_KEY="))
+        .filter(|l| !dst.lines().any(|d| d.split('=').next() == l.split('=').next()))
+        .map(|l| format!("{l}\n")).collect();
+    if add.is_empty() { return Ok(()); }
+    let sep = if dst.is_empty() || dst.ends_with('\n') { "" } else { "\n" };
+    std::fs::write(&dst_path, format!("{dst}{sep}{add}"))?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&dst_path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod key_tests {
+    #[test]
+    fn copia_la_clave_una_vez() {
+        let d = std::env::temp_dir().join(format!("agora-key-{}", std::process::id()));
+        let (root, home) = (d.join("r"), d.join("h"));
+        std::fs::create_dir_all(&root).unwrap(); std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(root.join(".env"), "X=1\nHINDSIGHT_API_KEY=k\nAGORA_HINDSIGHT_API_KEY=k\n").unwrap();
+        std::fs::write(home.join(".env"), "Y=2").unwrap();
+        super::copy_hindsight_key(&root, &home).unwrap();
+        super::copy_hindsight_key(&root, &home).unwrap();
+        assert_eq!(std::fs::read_to_string(home.join(".env")).unwrap(), "Y=2\nHINDSIGHT_API_KEY=k\nAGORA_HINDSIGHT_API_KEY=k\n");
+        std::fs::remove_dir_all(d).ok();
+    }
+}
+
 async fn provision(up: &Arc<Upstream>, name: &str, scope: &str, project: &str) -> Result<String> {
     let list = gw(up, "profiles.list", json!({"include_sessions": false})).await?;
     let home = PathBuf::from(list["profiles"].as_array().into_iter().flatten().find(|x| x["name"] == name)
@@ -126,6 +160,7 @@ async fn provision(up: &Arc<Upstream>, name: &str, scope: &str, project: &str) -
     let url = std::env::var("HINDSIGHT_URL").unwrap_or_else(|_| "http://127.0.0.1:8888".into());
     let user = std::env::var("USER").unwrap_or_else(|_| "persona".into());
     let bank = format!("bot-{user}-{name}");
+    copy_hindsight_key(&root, &home)?;
     std::fs::create_dir_all(home.join("hindsight"))?;
     std::fs::write(home.join("hindsight/config.json"), serde_json::to_vec_pretty(&json!({
         "mode": "local_external", "api_url": url, "bank_id": bank, "recall_sync": true, "auto_retain": false}))?)?;

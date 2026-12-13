@@ -79,7 +79,7 @@ purge() {
       "$h/.config/systemd/user/hindsight.service" "$h"/.config/systemd/user/default.target.wants/hub@* \
       || { sleep 2; rm -rf "$h/.hermes" "$h"/.local/state/agora-hub*; }   # procesos que tardaron en morir
   done
-  rm -rf "$OPT" /usr/local/bin/hermes /usr/local/bin/hub /usr/local/bin/agora /etc/systemd/user/hub@.service \
+  rm -rf "$OPT" /usr/local/bin/hermes /usr/local/bin/hub /usr/local/bin/agora /etc/sudoers.d/agora /etc/systemd/user/hub@.service \
     /etc/systemd/system/hermes-agora-hindsight.service
   systemctl daemon-reload 2>/dev/null || true
 }
@@ -135,6 +135,7 @@ inst_hindsight() {
     uv pip install --python "$OPT/hindsight/bin/python" --torch-backend "$(command -v nvidia-smi >/dev/null && echo auto || echo cpu)" hindsight-api
     touch "$OPT/hindsight/.ok"
   fi
+  install -D -m 644 "$HERE/../hindsight/agora_auth.py" "$OPT/hindsight-ext/agora_auth.py"
   cat > /etc/systemd/system/hermes-agora-hindsight.service <<EOF
 [Unit]
 Description=Hindsight (memoria de hermes-agora)
@@ -143,6 +144,9 @@ After=network.target
 [Service]
 User=$HOST_USER
 Environment=HINDSIGHT_API_HOST=127.0.0.1 HINDSIGHT_API_PORT=8888 HINDSIGHT_API_LLM_PROVIDER=claude-code HINDSIGHT_API_LLM_MODEL=haiku
+# Una clave por persona y cada una solo en sus bancos (hindsight/agora_auth.py; claves de installer/hs-key.sh).
+Environment=PYTHONPATH=$OPT/hindsight-ext HINDSIGHT_API_TENANT_EXTENSION=agora_auth:Tenant HINDSIGHT_API_TENANT_KEYS=/etc/agora/hindsight-keys
+Environment=HINDSIGHT_API_OPERATION_VALIDATOR_EXTENSION=agora_auth:Validator HINDSIGHT_API_OPERATION_VALIDATOR_KEYS=/etc/agora/hindsight-keys
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ExecStart=$OPT/hindsight/bin/hindsight-api
 Restart=on-failure
@@ -164,6 +168,11 @@ inst_hub() {
   rm -rf "$OPT/hub"; mkdir -p "$OPT/hub"; mv "$t/hub" "$t/web" "$OPT/hub/"; rm -rf "$t"
   ln -sf "$OPT/hub/hub" /usr/local/bin/hub
   install -m 755 "$HERE/agora" /usr/local/bin/agora   # Agora-CLI
+  # El Hub del anfitrión (corre sin root) crea/borra personas desde Ajustes: solo estos dos comandos, sin contraseña.
+  echo "$HOST_USER" > "$OPT/host"
+  printf '%s ALL=(root) NOPASSWD: /usr/local/bin/agora user add *, /usr/local/bin/agora user remove *\n' "$HOST_USER" > /etc/sudoers.d/agora.new
+  chmod 440 /etc/sudoers.d/agora.new
+  visudo -cf /etc/sudoers.d/agora.new >/dev/null && mv /etc/sudoers.d/agora.new /etc/sudoers.d/agora || { rm -f /etc/sudoers.d/agora.new; echo "sudoers inválido: Ajustes > Usuarios no estará disponible"; }
   chmod -R a+rX "$OPT/hub"
   # Unidad de usuario global: cada persona la activa como hub@<puerto>.
   sed -e "s|^ExecStart=.*|ExecStart=/usr/local/bin/hub serve|" -e "s|^ReadWritePaths=.*|ReadWritePaths=%h $SHARED|" \
@@ -177,7 +186,7 @@ personas() {
   local p src
   src=$(home_of "$HOST_USER")/.claude/.credentials.json
   rm -rf "$OPT/plugin"; cp -r "$HERE/../plugin_agora" "$OPT/plugin"; rm -rf "$OPT/plugin/tests" "$OPT/plugin/scripts"
-  cp "$HERE/persona.sh" "$OPT/persona.sh"; chmod -R a+rX "$OPT/plugin" "$OPT/persona.sh"
+  cp "$HERE/persona.sh" "$OPT/persona.sh"; install -m 755 "$HERE/hs-key.sh" "$OPT/hs-key.sh"; chmod -R a+rX "$OPT/plugin" "$OPT/persona.sh"
   for p in $(all_personas); do
     id "$p" >/dev/null 2>&1 || { useradd -m -s /bin/bash "$p"; chmod 700 "$(home_of "$p")"; }
     usermod -aG hermes-mem "$p"
@@ -188,6 +197,7 @@ personas() {
     loginctl enable-linger "$p"
     for _ in $(seq 30); do [ -S "/run/user/$(id -u "$p")/bus" ] && break; sleep 1; done
     echo "— $p (puerto $(port_of "$p"))"
+    bash "$OPT/hs-key.sh" "$p" "$HOST_USER"
     as "$p" bash "$OPT/persona.sh" "$(port_of "$p")" "$MODEL" "$HUB_HOST" "$([ "$p" = "$HOST_USER" ] && echo "$PUBLIC_URL")" "$SHARED/queue.db"
   done
 }

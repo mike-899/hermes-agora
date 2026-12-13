@@ -122,6 +122,7 @@ user_add() {
   for _ in $(seq 30); do [ -S "/run/user/$(id -u "$p")/bus" ] && break; sleep 1; done
   [ -f "$hhome/.claude/.credentials.json" ] && { install -d -o "$p" -g "$p" -m 700 "/home/$p/.claude"
     install -o "$p" -g "$p" -m 600 "$hhome/.claude/.credentials.json" "/home/$p/.claude/.credentials.json"; }
+  bash /opt/hermes-agora/hs-key.sh "$p" "$h"
   as_user "$p" bash /opt/hermes-agora/persona.sh "$port" "$model" "$hubhost" "" /srv/hermes-shared/queue.db
   echo "Listo: $p con Hub en el puerto $port. Para emparejar un dispositivo: sudo -iu $p agora pair <nombre>"
 }
@@ -139,6 +140,7 @@ user_remove() {
   loginctl terminate-user "$p" 2>/dev/null || true
   loginctl disable-linger "$p" 2>/dev/null || true
   userdel -r "$p"
+  [ -f /etc/agora/hindsight-keys ] && sed -i "/^$p /d" /etc/agora/hindsight-keys   # su clave de Hindsight deja de valer
   echo "Usuario $p borrado."
 }
 

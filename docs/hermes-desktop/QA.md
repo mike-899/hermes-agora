@@ -89,3 +89,20 @@ Hub del release real (`HERMES_RELEASE=v0.2.0-rc2`), instalador de `main`, Docker
 - Menores: Menús sin fondo ni título; textos en inglés en Plugins; un chat nuevo no aparece en la lista hasta recargar; «Tipos de chat» de 30 px; la bienvenida sigue con proyectos existentes; `agora project <slug>` no resuelve un proyecto sin chats ni para un miembro.
 
 **Sin probar todavía**: memoria y aislamiento entre personas (Hindsight no arrancó en el contenedor de la web), bots, widgets, commons, S1 con haiku, Firefox, shell de escritorio y Android, Ubuntu en rc2.
+
+## QA de funciones (2026-12-11, commit 631ab6a)
+
+Instalación completa en Debian 13 (anfitrión, bob, commons; Hindsight arrancó de verdad). **La credencial de Claude copiada a los contenedores quedó vencida**: no se pudieron probar turnos con modelo. Para repetir, usar un token propio (`claude setup-token`), nunca copiar `~/.claude/.credentials.json`.
+
+Notas (cobertura parcial): Funcionalidad 5, Seguridad/aislamiento 5, Coherencia del modelo 6, Practicidad 5.
+
+**OK**: aislamiento de archivos (homes 700), propuestas a la cola con revisión solo del admin, widgets (aprobación en el Hub, herramienta no declarada rechazada, persistencia, reaprobación al editar), `wb_*`, `project_set_style`, roles y consentimiento de commons.
+
+**Bugs**:
+- **Alta (seguridad)**: Hindsight no tiene autenticación: bob creó y consultó el banco `person-<anfitrión>`. La memoria privada no está aislada entre personas. **Arreglado** (clave por persona y validación por banco; ver ESTADO, «Aislamiento de memoria en Hindsight»).
+- **Alta**: `agora project add-member` solo edita el marcador; con homes 700 el miembro no ve la carpeta y su asistente sigue bloqueado; `agora project list` vacío, `add-member <slug>` no resuelve. Depende del diseño de Invitación.
+- **Media**: no hay forma de borrar un bot; la primera creación falló al activar el plugin (`AdmissionRefused`).
+- **Media**: el preflight de 6 GB no cuenta ~1 GB de dependencias del plugin por persona.
+- **Baja**: `bot.list` sin modelo; `chats_list` no acepta el slug.
+
+**S1 resuelto**: `approvals.mode` por defecto de Hermes es `smart` (un revisor automático decide), por eso el `rm -rf` de una ruta temporal pasó sin tarjeta. Se puede poner `manual` desde Configuración → Comportamiento.
