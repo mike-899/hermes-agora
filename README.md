@@ -10,6 +10,8 @@
 
 </div>
 
+**NixOS:** instalación declarativa con un flake, ver [`docs/NIXOS.md`](docs/NIXOS.md).
+
 ## Qué es
 
 Todo corre en tu servidor y los clientes son delgados. Un **Hub** (Rust) habla con el gateway de Hermes y sirve la web; la misma interfaz se abre en el navegador, en la app de escritorio y en la de Android, y las tres **se actualizan solas** desde el Hub.

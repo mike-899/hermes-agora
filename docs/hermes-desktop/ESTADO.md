@@ -113,6 +113,13 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - Pendiente: subir versión con `scripts/release.sh`, build de shell/Android.
 
 
+## Aislamiento de memoria en Hindsight (2026-12-11, sin versionar)
+- Hindsight no autenticaba: cualquier usuario local leía `person-<otra>`. Ahora corre con dos extensiones propias (`hindsight/agora_auth.py`): cada pedido necesita la clave de una persona (sin clave, 401) y cada persona solo usa `person-<p>`, `bot-<p>-*` y `project-*` (lo demás, 403).
+- Claves: `installer/hs-key.sh` (root, idempotente) las escribe en `~/.hermes/.env` de cada persona (`HINDSIGHT_API_KEY`, `AGORA_HINDSIGHT_API_KEY`); Hindsight solo ve su sha256 en `/etc/agora/hindsight-keys` (600, del anfitrión). Lo llaman `run.sh`, `agora user add` (y `user remove` la borra) y `agora-setup-<p>` en NixOS. Los bots copian la clave de su persona a su perfil (`bots.rs`).
+- **Probado** contra hindsight-api 1.3.2 real (Postgres con pgvector en Docker): anónimo 401; bob contra `person-ana` da 403 en crear, retain, recall, reflect, list, stats, documents, entities, graph, config, mental-models, directives y borrar; ana usa su banco; bob crea `project-*`. `hs-key.sh` probado en Debian 13 (permisos e idempotencia).
+- Límites: el listado `GET /banks` sigue mostrando nombres y cantidad de hechos de todos los bancos (Hindsight no tiene hook para filtrarlo; el contenido no). Cualquier persona autenticada accede a cualquier `project-*` (Hindsight corre como el anfitrión y no lee los marcadores en homes 700).
+- **Sin probar**: instalación completa con turnos reales (Hermes mandando la clave; el proveedor la lee de `HINDSIGHT_API_KEY` según su código), migración de una instalación vieja (alcanza con volver a correr el instalador), NixOS con `hindsight.enable`.
+
 ## Pendientes y sin probar
 ### QA en Docker y arreglos (2026-12-10, sin versionar)
 - Reporte, notas y estado de cada arreglo en [`QA.md`](QA.md). Instalador probado de punta a punta en Arch (Docker) con haiku, incluida la reinstalación encima. Re-prueba sobre v0.2.0-rc2 publicada: la mayoría de los arreglos verificados; quedan C2, `revision_conflict`, foco del Texto del editor, `prompt()` en Home/pizarra y menores (ver `QA.md`). Sin probar: memoria entre personas, bots, widgets, commons.
@@ -140,7 +147,7 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - [ ] Bot de proyecto leyendo `project-<slug>` y la UI de bots en navegador.
 
 ### Plugin `agora`
-- [ ] Decidir qué usuario corre Hindsight (ruta común de la cola: `AGORA_QUEUE_PATH` + grupo/setgid documentados en el README del plugin).
+- [x] Hindsight corre como el anfitrión, con una clave por persona (ver «Aislamiento de memoria»). Ruta común de la cola: `AGORA_QUEUE_PATH` + grupo/setgid documentados en el README del plugin).
 
 ### Servidor `el servidor`
 - [ ] Swapfile (~4 GB) o zram.
@@ -235,3 +242,22 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - **Instalación en un VPS real** (Debian 13, con una instalación vieja de Hermes bajo root, respaldada antes en el servidor): `run.sh base` + `rest` como root con anfitrión nuevo, detrás de un túnel de Cloudflare (`PUBLIC_URL`). Prueba por el WS del Hub: `projects.create` con carpeta → `hub.project.mark` (el marcador sale con `admin` = anfitrión) → `session.create` con `claude-haiku-5-5` → `prompt.submit` → respuesta del agente. El id del proyecto (`p_…`) es distinto del slug: el marcador usa el slug, bien. Tercer bug arreglado: con Node de NodeSource ya instalado, `apt install npm` choca; ahora Node/npm se instalan solo si falta `npm`.
 - Sin probar en esa instalación: la TUI (`install.sh` con `gum`) y el modo SSH (se corrió `run.sh` directo), Ubuntu y Arch en la fase `rest`.
 - **Sin probar**: sumar miembros (hoy se edita el archivo a mano); persona de otro Hub accediendo a la carpeta (ver «Invitación»).
+
+## Configuración completa (menú de ajustes)
+
+- `web/src/lib/ui/Settings.svelte` reemplaza a `Menus.svelte` (engranaje de la barra superior). Secciones: Asistente, Comportamiento, Memoria, Dispositivos, Proyectos, Usuarios (solo anfitrión), Tareas (cron), Plugins, Apariencia, Acerca de. Pantalla angosta: las secciones pasan arriba como chips.
+- Hub: `hub/src/settings.rs`, métodos `hub.settings.*`. Escrituras con allowlist: `assistant.name` (archivo en el estado del Hub), `assistant.soul` (`SOUL.md` del asistente, máx. 20 000 caracteres) y, con `hermes config set` sobre el perfil default, solo `approvals.mode` (manual/smart/off), `agent.reasoning_effort`, `agent.max_turns` (1–500) y `model.default`. `config.set` sigue sin pasar al cliente.
+- Dispositivos (`pair`/`devices`/`revoke`, como `agora`), proyectos y miembros (llaman a `agora project …`; solo el admin puede cambiar miembros) y Usuarios (`agora user add/remove` por `sudo -n`; el borrado exige escribir el nombre y el Hub vuelve a validarlo).
+- Anfitrión: el instalador escribe `/opt/hermes-agora/host`, `HUB_HOST=1` en el `.env` del Hub del anfitrión, un drop-in `NoNewPrivileges=no` para su unidad y `/etc/sudoers.d/agora` (solo `agora user add *` y `agora user remove *`, sin contraseña). Quien tenga un token del Hub del anfitrión puede crear/borrar personas: es el costo de administrar desde la app.
+- Apariencia: tema claro/oscuro/sistema y tamaño de texto, por dispositivo (localStorage, `data-theme` en `app.css`). Un tema de proyecto con `--dark-*` solo se aplica con el modo oscuro del sistema.
+- Tests: Hub 31 (clave/valor permitidos, nombres de persona y dispositivo, no-anfitrión no crea/borra/lista usuarios, YAML), web 36.
+- **Sin probar con gateway real**: `hermes config set` con esas claves y valores (nombres de `approvals.mode` y `agent.reasoning_effort` según memoria de Hermes), que el asistente relea `SOUL.md`, `sudo` desde la unidad systemd del anfitrión, `agora user add` desde la UI (tarda minutos), salida de `agora project list/members`, y el aspecto visual en 360 px y 1440 px (el navegador de pruebas no renderizó).
+- **Pendiente**: verificar/rechazar propuestas de memoria (el plugin no expone la cola por RPC; la sección lo dice), idioma/tono como ajuste propio, y qué pasa con la memoria y chats de una persona borrada (ver `ToDo.md`).
+
+## NixOS declarativo (sin versionar)
+- `flake.nix` con paquetes `agora-hub`, `agora-web`, `agora-cli`, `agora-plugin` y `nixosModules.default` (`services.agora`: `host`, `personas.<n>.{port,model}`, `commons.enable`, `publicUrl`, `listenAddress`, `openFirewall`, `hindsight.*`, `shareClaudeLogin`). Servicios de sistema endurecidos por persona (`agora-setup-<n>`, `agora-hub-<n>`). Guía: `docs/NIXOS.md`.
+- Impuro (documentado): el venv de Hermes (`uv sync --frozen` desde un commit fijado) y Hindsight (`uv pip install`) se arman en `/var/lib/agora` con red en el primer arranque. El commit de Hermes está fijado en `installer/run.sh` y `nix/packages.nix`: subirlo exige tocar ambos.
+- Verificado: `nix build` de los cuatro paquetes y test de VM (`checks.x86_64-linux.vm`): tres Hubs con HTTP 200, `agora devices`, permisos de la cola y homes. **Sin probar**: Hermes y Hindsight reales en NixOS, emparejado real, `nix flake check` completo. En NixOS la sección Usuarios de la UI no aplica: las personas se declaran.
+
+## Menú de Configuración: verificación visual
+- Revisado con Playwright contra un Hub local en 360 y 1440 px: sin errores de consola ni scroll horizontal. Se unificó el estilo de los `select`. Sin probar con gateway real: escritura de claves, sudo desde la unidad del anfitrión, `agora user add` desde la UI.

@@ -43,6 +43,7 @@ Desde un clon del repo también funciona, y usa esos archivos:
 |---|---|
 | Revisar | systemd, x86_64, que exista el anfitrión, 6 GB libres, nombres de persona válidos |
 | **Borrar Hermes previo** | Detiene los servicios y borra `~/.hermes`, `~/.config/agora-hub`, `~/.local/state/agora-hub*`, los binarios `hermes`/`hub` y las unidades de **todos** los usuarios, además de `/opt/hermes-agora`. **Se pierden la memoria, los chats y la configuración anteriores.** |
+| Administrar personas desde la app | Escribe `/etc/sudoers.d/agora`: el anfitrión puede correr sin contraseña solo `agora user add *` y `agora user remove *` (los usa Configuración > Usuarios). |
 | Dependencias | git, node y npm (paquetes de la distro), [uv](https://docs.astral.sh/uv/) y Python 3.14 (con uv, en `/opt/hermes-agora/python`) |
 | Claude Code | `npm install -g @anthropic-ai/claude-code` |
 | *Login de Claude* | Interactivo, como el anfitrión: abrís el link y pegás el código |
