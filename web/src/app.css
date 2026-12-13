@@ -45,7 +45,7 @@
   --space: 16px; --left-w: 252px; --right-w: 280px; --thread-w: 720px;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1f1f1f; --surface: #181818; --surface-2: #2a2a2a;
     --fg: #e8e8e8; --muted: #9b9b9b; --line: rgb(255 255 255 / .08);
     --accent: #ececec; --accent-fg: #1a1a1a; --accent-soft: rgb(255 255 255 / .07);
@@ -53,11 +53,21 @@
     --shadow: 0 1px 2px rgb(0 0 0 / .4);
   }
 }
+/* Ajustes > Apariencia: oscuro forzado (el claro forzado es la paleta base). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --bg: #1f1f1f; --surface: #181818; --surface-2: #2a2a2a;
+    --fg: #e8e8e8; --muted: #9b9b9b; --line: rgb(255 255 255 / .08);
+    --accent: #ececec; --accent-fg: #1a1a1a; --accent-soft: rgb(255 255 255 / .07);
+    --code-bg: rgb(255 255 255 / .06); --danger: #e5786a; --ok: #5fbf7f; --warn: #d9a54a;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4);
+}
+:root[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: var(--text-size)/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 :focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; border-radius: var(--radius-sm); }
 code, pre, .mono { font-family: var(--font-mono); font-size: .9em; }
 .muted { color: var(--muted); }
@@ -82,7 +92,7 @@ button.danger { color: var(--danger); }
 .gate h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .gate p { margin: 0; color: var(--muted); font-size: 13px; }
 .gate button { justify-content: center; padding: 8px; }
-input, textarea { background: var(--surface); border: var(--border-w) solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
+input, textarea, select:not(.pill) { background: var(--surface); border: var(--border-w) solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
 
 /* Derivados recalculados en .app para que sigan al --accent del proyecto. */
 .app { --accent-soft: color-mix(in srgb, var(--fg) 7%, transparent); --user-bg: var(--surface-2); }

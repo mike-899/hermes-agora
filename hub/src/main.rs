@@ -7,6 +7,7 @@ mod commons;
 mod devices;
 mod files;
 mod mcp;
+mod settings;
 mod views;
 mod wb;
 mod workspaces;
@@ -195,8 +196,9 @@ fn handle(app: &App, cid: u64, device: &str, text: &str) -> Option<String> {
             }
             return Some(reply(r));
         }
-        if matches!(m, "chat.create" | "main.ensure" | "mcp.call" | "bot.list" | "bot.create" | "bot.chat" | "session.delete") {
+        if matches!(m, "chat.create" | "main.ensure" | "mcp.call" | "bot.list" | "bot.create" | "bot.chat" | "session.delete") || m.starts_with("settings.") {
             // Necesitan al gateway: se responden aparte para no frenar el resto de los frames.
+            let device = device.to_string();
             let (app, p, kind) = (app.clone(), v.get("params").cloned().unwrap_or(Value::Null), m.to_string());
             let out = app.up.client_tx(cid);
             tokio::spawn(async move {
@@ -207,6 +209,7 @@ fn handle(app: &App, cid: u64, device: &str, text: &str) -> Option<String> {
                     "bot.create" => bots::create(&app.up, &p).await,
                     "bot.chat" => bots::chat(&app.up, &p).await,
                     "session.delete" => session_delete(&p).await,
+                    k if k.starts_with("settings.") => settings::dispatch(&app.state, k, &p, &device).await,
                     _ => chat_create(&app, &p).await,
                 };
                 if let Some(out) = out {

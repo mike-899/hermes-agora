@@ -37,6 +37,7 @@ mkdir -p "$HOME/.config/agora-hub" "$STATE"
   echo "HUB_WEB=/opt/hermes-agora/hub/web"
   echo "HERMES_BIN=/usr/local/bin/hermes"
   [ -n "$PUBLIC" ] && echo "HUB_PUBLIC_URL=$PUBLIC"
+  [ "$(cat /opt/hermes-agora/host 2>/dev/null)" = "$ME" ] && echo "HUB_HOST=1"
 } > "$HOME/.config/agora-hub/$PORT.env"
 chmod 600 "$HOME/.config/agora-hub/$PORT.env"
 
@@ -45,6 +46,12 @@ HUB_STATE=$STATE hub revoke hermes-agent >/dev/null 2>&1 || true
 TOKEN=$(HUB_STATE=$STATE hub pair hermes-agent | sed -n 2p)
 hermes config set mcp_servers.hermes-ui.url "http://127.0.0.1:$PORT/mcp"
 hermes config set mcp_servers.hermes-ui.headers.Authorization "Bearer $TOKEN"
+
+# Solo el anfitrión: `sudo agora user …` desde su Hub necesita setuid, que la unidad endurecida bloquea.
+D=$HOME/.config/systemd/user/hub@.service.d
+if [ "$(cat /opt/hermes-agora/host 2>/dev/null)" = "$ME" ]; then
+  mkdir -p "$D"; printf '[Service]\nNoNewPrivileges=no\nRestrictSUIDSGID=no\n' > "$D/host.conf"
+else rm -f "$D/host.conf"; fi
 
 systemctl --user daemon-reload
 systemctl --user enable "hub@$PORT"

@@ -7,7 +7,7 @@
   import ProjectSetup from '$lib/ui/ProjectSetup.svelte'
   import BotForm from '$lib/ui/BotForm.svelte'
   import { workspace } from '$lib/workspace.svelte'
-  import Menus from '$lib/ui/Menus.svelte'
+  import Settings from '$lib/ui/Settings.svelte'
   import { bots } from '$lib/bots.svelte'
   import RequestCard from '$lib/ui/RequestCard.svelte'
   import { autogrow } from '$lib/ui/autogrow'
@@ -456,7 +456,7 @@
   </main>
 {:else}
   <div class="app" class:right-open={rightOpen} class:locked={!!pending} style:--left-w="{leftW}px" style:--right-w="{rightW}px">
-    {#if menusOpen}<Menus onclose={() => (menusOpen = false)} />{/if}
+    {#if menusOpen}<Settings onclose={() => (menusOpen = false)} />{/if}
     {#if botFormOpen}<BotForm onclose={() => (botFormOpen = false)} ondone={(n) => { botFormOpen = false; openBot(n) }} />{/if}
     {#if setupOpen}<ProjectSetup onclose={() => (setupOpen = false)} ondone={projectCreated} />{/if}
     {#if leftOpen && !pending}<button class="backdrop" aria-label="Cerrar proyectos" onclick={() => (leftOpen = false)}></button>{/if}
@@ -523,7 +523,7 @@
         <span class="spacer"></span>
         <div class="tabs" aria-label="Pestañas"></div>
         {#if !hub.ready}<span class="conn">{hub.socket === 'open' ? 'esperando al gateway…' : 'reconectando…'}</span>{/if}
-        <button class="icon-btn" onclick={() => (menusOpen = true)} aria-label="Menús: cron, plugins, configuración">{@render icon('M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v3M12 18v3M3 12h3M18 12h3')}</button>
+        <button class="icon-btn" onclick={() => (menusOpen = true)} aria-label="Configuración">{@render icon('M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v3M12 18v3M3 12h3M18 12h3')}</button>
         <button class="icon-btn" class:on={rightOpen} onclick={() => (rightOpen = !rightOpen)} aria-label="Contexto" aria-pressed={rightOpen}>{@render icon('M4 5h16v14H4zM15 5v14')}</button>
       </header>
 
