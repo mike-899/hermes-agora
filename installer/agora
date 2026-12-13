@@ -20,6 +20,8 @@ Uso: agora <comando>
   project remove-member <carpeta|slug> <persona>  quita un miembro (solo el admin)
   user add <nombre>      crea una persona con su Hub (solo el anfitrión, con sudo)
   user remove <nombre>   borra una persona y su usuario Unix (solo el anfitrión, con sudo)
+  update [vX.Y.Z]   actualiza Hub, web, plugin, Hermes y Hindsight a la última versión (solo el anfitrión, con sudo);
+                    no borra chats ni memoria
   version           versión de agora
 EOF
 }
@@ -144,6 +146,25 @@ user_remove() {
   echo "Usuario $p borrado."
 }
 
+# Baja el instalador de la versión pedida (o la última, pre-releases incluidos) y corre run.sh update.
+update() {
+  need_root
+  local repo tag
+  local a=/opt/hermes-agora/answers.env
+  # Instalaciones anteriores a 0.2.1 no guardaban answers.env: la fase update solo necesita anfitrión y repo.
+  [ -f "$a" ] || { [ -f /opt/hermes-agora/host ] || { echo "No encuentro una instalación de hermes-agora en /opt/hermes-agora." >&2; exit 1; }
+                   printf 'HOST_USER=%s\nREPO=mike-899/hermes-agora\n' "$(cat /opt/hermes-agora/host)" > "$a"; chmod 600 "$a"; }
+  repo=$(sed -n 's/^REPO=//p' "$a"); repo=${repo:-mike-899/hermes-agora}
+  tag=${1:-$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=1" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)}
+  [ -n "$tag" ] || { echo "No pude averiguar la última versión." >&2; exit 1; }
+  echo "Actualizando $VERSION → $tag…"
+  t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+  curl -fsSL "https://codeload.github.com/$repo/tar.gz/$tag" | tar -xz -C "$t" --strip-components=1
+  sed '/^HERMES_RELEASE=/d' "$a" > "$t/installer/answers.env"
+  echo "HERMES_RELEASE=$tag" >> "$t/installer/answers.env"
+  bash "$t/installer/run.sh" update
+}
+
 case ${1:-help} in
   status) status ;;
   pair) [ -n "${2:-}" ] || { usage; exit 2; }
@@ -161,6 +182,7 @@ case ${1:-help} in
   user) [ -n "${3:-}" ] || { usage; exit 2; }
         case $2 in add) user_add "$3" ;; remove) user_remove "$3" ;; *) usage; exit 2 ;; esac ;;
   version|--version|-V) echo "agora $VERSION" ;;
+  update) update "${2:-}" ;;
   help|--help|-h) usage ;;
   *) usage; exit 2 ;;
 esac

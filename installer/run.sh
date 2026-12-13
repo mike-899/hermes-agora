@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Instalación sin interacción, como root, en Debian, Ubuntu o Arch. Lee answers.env (lo escribe tui.sh).
-# Uso: sudo bash run.sh base   (sistema, limpieza de Hermes, dependencias, Claude Code)
+# Uso: sudo bash run.sh update (sin purga ni preguntas: lo usa `agora update`)
+#      sudo bash run.sh base   (sistema, limpieza de Hermes, dependencias, Claude Code)
 #      sudo bash run.sh rest   (Hermes, Hindsight, Hub, personas, verificación y emparejado)
 # Entre las dos fases la TUI hace el login interactivo de Claude del anfitrión.
 # Protocolo de salida para la TUI: "::step <título>", "::ok", "::fail", y "::show" … "::end" (se muestra tal cual).
@@ -170,6 +171,7 @@ inst_hub() {
   install -m 755 "$HERE/agora" /usr/local/bin/agora   # Agora-CLI
   # El Hub del anfitrión (corre sin root) crea/borra personas desde Ajustes: solo estos dos comandos, sin contraseña.
   echo "$HOST_USER" > "$OPT/host"
+  install -m 600 "$HERE/answers.env" "$OPT/answers.env"   # lo reusa `agora update`
   printf '%s ALL=(root) NOPASSWD: /usr/local/bin/agora user add *, /usr/local/bin/agora user remove *\n' "$HOST_USER" > /etc/sudoers.d/agora.new
   chmod 440 /etc/sudoers.d/agora.new
   visudo -cf /etc/sudoers.d/agora.new >/dev/null && mv /etc/sudoers.d/agora.new /etc/sudoers.d/agora || { rm -f /etc/sudoers.d/agora.new; echo "sudoers inválido: Ajustes > Usuarios no estará disponible"; }
@@ -216,6 +218,24 @@ verify() {
   [ $ok = 1 ]
 }
 
+# Actualización sin purga (`agora update`): personas = quienes ya tienen Hub, incluidas las de `agora user add`.
+# No vuelve a correr persona.sh para no pisar el modelo ni la config que cada persona cambió.
+update_personas() {
+  rm -rf "$OPT/plugin"; cp -r "$HERE/../plugin_agora" "$OPT/plugin"; rm -rf "$OPT/plugin/tests" "$OPT/plugin/scripts"
+  cp "$HERE/persona.sh" "$OPT/persona.sh"; install -m 755 "$HERE/hs-key.sh" "$OPT/hs-key.sh"; chmod -R a+rX "$OPT/plugin" "$OPT/persona.sh"
+  local env p h port
+  for env in /home/*/.config/agora-hub/*.env; do
+    [ -f "$env" ] || continue
+    h=${env%/.config/agora-hub/*}; p=$(stat -c %U "$h"); port=$(basename "$env" .env)
+    echo "— $p (puerto $port)"
+    bash "$OPT/hs-key.sh" "$p" "$HOST_USER"
+    as "$p" bash -c 'rm -rf ~/.hermes/plugins/agora && cp -r /opt/hermes-agora/plugin ~/.hermes/plugins/agora'
+    as "$p" systemctl --user restart "hub@$port"
+    as "$p" systemctl --user try-restart hermes-gateway.service || true
+  done
+  systemctl restart hermes-agora-hindsight.service
+}
+
 pair() {
   local env; env=$(home_of "$HOST_USER")/.config/agora-hub/7001.env
   as "$HOST_USER" bash -c "set -a; . '$env'; hub revoke '$DEVICE' >/dev/null 2>&1 || true"
@@ -241,4 +261,8 @@ case ${1:?base|rest} in
         step "Configurando personas" personas
         step "Verificando" verify
         step "Emparejando '$DEVICE'" pair ;;
+  update) step "Actualizando Hermes" inst_hermes
+          step "Actualizando Hindsight" inst_hindsight
+          step "Actualizando Agora-Hub" inst_hub
+          step "Actualizando personas" update_personas ;;
 esac

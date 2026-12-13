@@ -65,6 +65,7 @@ Cada paso se puede repetir: si uno falla, la TUI te deja reintentar, ver el log 
 - **Revocar**: lo mismo con `hub revoke <nombre>`.
 - **Logs**: `journalctl --user -u hub@7001 -f`, `journalctl -u hermes-agora-hindsight -f`.
 - **Login de otra persona** (si no comparte tu cuenta): entrá como esa persona y corré `claude auth login`.
+- **Actualizar el servidor**: `sudo agora update` (o `sudo agora update v0.2.1`). Baja la versión, actualiza Hub, web, plugin, Hermes y Hindsight, y reinicia los servicios sin borrar chats ni memoria. No vuelvas a correr `install.sh` para actualizar: reinstala desde cero. Las apps de escritorio y Android se actualizan solas desde GitHub Releases.
 - **Primer arranque de Hindsight**: baja modelos de embeddings y puede tardar unos minutos.
 
 ## Problemas comunes
