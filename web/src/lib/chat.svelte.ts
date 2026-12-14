@@ -44,6 +44,7 @@ export class Chat {
   private paintTimer: ReturnType<typeof setTimeout> | null = null
   private off: () => void
   private seenEpoch = -1
+  private mine = false // el turno en curso lo mandó este dispositivo
 
   constructor(public sid: string) {
     this.off = hub.on((f) => this.onFrame(f))
@@ -112,16 +113,29 @@ export class Chat {
     }
   }
 
-  private fromHistory(messages: any[]): Item[] {
-    this.cur = null
-    this.renderer.reset()
+  /** Turno mandado desde otro dispositivo: el gateway no emite el mensaje del usuario, se trae del historial
+   *  y se conserva lo que ya llegó en vivo después (respuesta en curso). */
+  private async pullRemote() {
+    const keep = this.items.length
+    try {
+      const r: any = await hub.call('session.resume', { session_id: this.sid, source: 'gui' })
+      this.items = [...this.fromHistory(r.messages ?? [], false), ...this.items.slice(keep)]
+      this.saveCache()
+    } catch {}
+  }
+
+  private fromHistory(messages: any[], reset = true): Item[] {
+    if (reset) {
+      this.cur = null
+      this.renderer.reset()
+    }
     return messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
       .map((m): Item => {
         const t = textOf(m)
         return m.role === 'user' ? { kind: 'user', text: stripSeed(t) } : { kind: 'assistant', text: t, html: md.render(t), streaming: false }
       })
-      .filter((i) => i.kind !== 'assistant' || i.text)
+      .filter((i) => (i.kind !== 'assistant' && i.kind !== 'user') || i.text.trim())
   }
 
   private onFrame(f: Frame) {
@@ -183,6 +197,7 @@ export class Chat {
         }
         this.cur = null
         this.running = false
+        this.mine = false
         this.saveCache()
         this.reasoning = ''
         this.status = ''
@@ -191,6 +206,7 @@ export class Chat {
       }
       case 'turn.start':
         this.running = true
+        if (!this.mine) this.pullRemote()
         break
       case 'turn.error':
         this.running = false
@@ -256,8 +272,9 @@ export class Chat {
   async send(text: string): Promise<boolean> {
     const t = text.trim()
     if (!t) return false
-    this.items.push({ kind: 'user', text: t })
+    if (stripSeed(t).trim()) this.items.push({ kind: 'user', text: t }) // un mensaje solo de contexto no se muestra
     this.running = true
+    this.mine = true
     this.error = ''
     try {
       // Si hay un turno en curso, el gateway lo encola.

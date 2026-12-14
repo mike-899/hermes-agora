@@ -128,7 +128,9 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - **Empezar de cero** (Configuración): checkbox de backup + escribir BORRAR → `hub.settings.reset` → `agora reset [--backup]`. Borra bancos propios de Hindsight (`person-<yo>`, `bot-<yo>-*`), `state.db`, `projects.db`, `SOUL.md`, `memories/`, `sessions/`, `profiles/`, `cron/` y el estado del Hub salvo `devices.json` y `secrets`; reinicia gateway y Hub a los 3 s. El backup va a `~/agora-backups/<fecha>/` (ZIP de cada banco vía `document-transfer/export` y tar de `~/.hermes` + estado del Hub).
 - **QR**: emparejar desde Configuración → Dispositivos muestra el QR (SVG generado por el Hub). En Android, la pantalla de acceso tiene «Escanear QR de emparejamiento» (usa `HermesNative.scan()` del shell; sin recompilar el APK).
 
-Sin probar: todo esto en pantalla con Hub y gateway reales (la credencial de Claude está vencida); `agora reset` contra Hindsight real (export asíncrono y descarga); el escaneo en Android; `agora reset` en NixOS (el módulo no instala el CLI `agora`).
+- **Pulido (mismo día)**: el saludo de arranque del setup va como contexto oculto (no aparece como mensaje tuyo); el perfil muestra la persona (el dispositivo queda como detalle); `dialog.prompt` reemplaza los `prompt()` del sistema (carpeta del proyecto, pizarra, borrar persona); un turno mandado desde otro dispositivo trae el mensaje del usuario del historial al empezar (`pullRemote`); la app de Android se llama Agora y los artefactos del release pasan a `Agora-<v>.AppImage` y `agora-<v>.apk`.
+
+Sin probar: la sincronización entre dos dispositivos con turnos reales; todo esto en pantalla con Hub y gateway reales (la credencial de Claude está vencida); `agora reset` contra Hindsight real (export asíncrono y descarga); el escaneo en Android; `agora reset` en NixOS (el módulo no instala el CLI `agora`).
 
 ## Pendientes y sin probar
 ### QA en Docker y arreglos (2026-12-10, sin versionar)

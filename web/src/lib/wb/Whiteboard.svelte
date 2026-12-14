@@ -1,6 +1,7 @@
 <!-- Pizarra SVG propia. Pointer events (ratón, lápiz y táctil), rueda/pellizco para zoom, pan con herramienta mano o 2 dedos.
      Con `project` se carga/guarda en el Hub (hub.wb.get/set) y se recarga con hub.wb.changed (lo que dibuja el agente por MCP wb_*). -->
 <script lang="ts">
+  import { dialog } from '../ui/dialog.svelte'
   import { Board, bench, type El, type Kind } from './wb'
   import { hub } from '$lib/hub.svelte'
   import { onMount } from 'svelte'
@@ -70,8 +71,7 @@
       if (h) (board.checkpoint(), (drag = { mode: 'move', last: p, start: p }))
       else drag = { mode: 'pan', last: [e.clientX, e.clientY], start: p }
     } else if (tool === 'text') {
-      const t = prompt('Texto')
-      if (t) edit(() => board.addText(t, ...p))
+      dialog.prompt('Texto').then((t) => t && edit(() => board.addText(t, ...p)))
     } else {
       board.checkpoint()
       const el = board.add({ type: tool, x: p[0], y: p[1], ...(tool === 'freedraw' || tool === 'line' || tool === 'arrow' ? { points: [[0, 0]] as [number, number][] } : {}) })
@@ -144,8 +144,7 @@
   function dbl(e: MouseEvent) {
     const h = board.hit(...((r) => [(e.clientX - r.left - v.x) / v.k, (e.clientY - r.top - v.y) / v.k] as const)(svg.getBoundingClientRect()), 8 / v.k)
     if (h?.type !== 'text') return
-    const t = prompt('Texto', h.text)
-    if (t) edit(() => board.setText(h.id, t))
+    dialog.prompt('Texto', h.text).then((t) => t && edit(() => board.setText(h.id, t)))
   }
   const selEl = $derived(els.find((x) => x.id === sel[0]))
   const d = (e: El) => (e.points ?? []).map((p, i) => `${i ? 'L' : 'M'}${e.x + p[0]} ${e.y + p[1]}`).join('')

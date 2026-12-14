@@ -75,7 +75,7 @@ class Projects {
     const p = this.active
     if (!p) throw new Error('No hay proyecto activo')
     if (p.path) return p.path
-    const path = prompt(`"${p.label}" no tiene carpeta y sus chats irían a Home. Ruta en el servidor:`)?.trim()
+    const path = (await dialog.prompt(`"${p.label}" no tiene carpeta y sus chats irían a Home. Ruta en el servidor:`))?.trim()
     if (!path) throw new Error('El proyecto necesita una carpeta')
     const r: any = await hub.call('projects.add_folder', { id: p.id, path, is_primary: true })
     await this.mark(r?.project, path)

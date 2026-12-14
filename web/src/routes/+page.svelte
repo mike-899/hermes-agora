@@ -51,6 +51,7 @@
   }
   let menusOpen = $state(false)
   let profileOpen = $state(false)
+  let person = $state('') // la persona dueña del Hub (el dispositivo solo da acceso)
   let openedBot = $state('')
   // Setup en curso (lo guarda el hub): mientras exista, la interfaz solo deja seguir ese chat.
   let pending = $state<{ project: string; session_id: string } | null>(null)
@@ -95,6 +96,7 @@
     hub.epoch
     if (!hub.ready) return
     projects.load().then(loadPending).then(restore).then(checkHomeSetup).catch(() => {})
+    hub.call('hub.settings.get', {}).then((m: any) => (person = m?.person ?? '')).catch(() => {})
     models.load().catch(() => {})
     chat?.sync()
   })
@@ -314,7 +316,8 @@
       await projects.load()
       open(sid)
       pending = { project: id, session_id: sid }
-      return (await chat?.send(hello)) !== false
+      // El saludo de arranque va como contexto oculto: lo lee el agente, no aparece como mensaje del usuario.
+      return (await chat?.send(`[Contexto de la interfaz — arranque del setup]\n${hello}\n[/contexto]`)) !== false
     } catch (e: any) {
       dialog.alert(`No se pudo iniciar el setup: ${e?.message ?? e}`)
       await newChat()
@@ -529,10 +532,10 @@
           </div>
         {/if}
         <button class="me" onclick={() => (profileOpen = !profileOpen)} aria-expanded={profileOpen} aria-haspopup="menu">
-          <span class="avatar" aria-hidden="true">{(hub.device || '?').slice(0, 1).toUpperCase()}</span>
+          <span class="avatar" aria-hidden="true">{(person || hub.device || '?').slice(0, 1).toUpperCase()}</span>
           <span class="grow who">
-            <b>{hub.device || '…'}</b>
-            <small><span class="dot" class:on={hub.ready}></span>{hub.ready ? 'conectado' : 'sin conexión'}</small>
+            <b>{person || '…'}</b>
+            <small><span class="dot" class:on={hub.ready}></span>{hub.ready ? 'conectado' : 'sin conexión'}{hub.device ? ` · ${hub.device}` : ''}</small>
           </span>
           {@render icon('M6 15l6-6 6 6')}
         </button>
@@ -733,6 +736,10 @@
   <div class="dlg-bg" role="presentation">
     <div class="dlg" role="alertdialog" tabindex="-1" aria-modal="true" use:trap onkeydown={(e) => e.key === 'Escape' && dialog.close(false)}>
       <p>{dialog.msg}</p>
+      {#if dialog.input !== null}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input bind:value={dialog.input} autofocus aria-label={dialog.msg} onkeydown={(e) => e.key === 'Enter' && dialog.close(true)} />
+      {/if}
       <div>
         {#if dialog.ask}<button class="ghost" onclick={() => dialog.close(false)}>Cancelar</button>{/if}
         <button onclick={() => dialog.close(true)}>{dialog.ask ? 'Aceptar' : 'Cerrar'}</button>
@@ -759,5 +766,6 @@
   .box .actions :global(.send) { width: 30px; height: 30px; }
   .dlg-bg { position: fixed; inset: 0; background: #0008; display: grid; place-items: center; z-index: 100; }
   .dlg { background: var(--surface, #222); color: inherit; padding: 1rem 1.25rem; border-radius: 10px; max-width: min(28rem, 90vw); }
+  .dlg input { width: 100%; margin: 0 0 .75rem; }
   .dlg div { display: flex; gap: .5rem; justify-content: flex-end; }
 </style>

@@ -36,7 +36,7 @@ class Updater(private val act: Activity, private val web: WebView) {
     val have = act.packageManager.getPackageInfo(act.packageName, 0).longVersionCode
     if (m.getLong("versionCode") <= have) return
     act.runOnUiThread {
-      AlertDialog.Builder(act).setTitle("Hermes: actualización").setMessage("Hay una versión nueva (${m.optString("version")}). ¿Descargar e instalar?")
+      AlertDialog.Builder(act).setTitle("Agora: actualización").setMessage("Hay una versión nueva (${m.optString("version")}). ¿Descargar e instalar?")
         .setPositiveButton("Actualizar") { _, _ -> Thread { runCatching { install(base + apk, m.getString("sha256")) } }.start() }
         .setNegativeButton("Luego", null).show()
     }

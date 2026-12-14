@@ -31,13 +31,13 @@ APK=shell/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-univ
 # Hub + web para install.sh (lo baja de /releases/latest/download/agora-hub-linux-x86_64.tar.gz).
 mkdir -p "$OUT/hubpkg"; cp hub/target/bookworm/release/hub "$OUT/hubpkg/"; cp -r web/build "$OUT/hubpkg/web"
 tar -C "$OUT/hubpkg" -czf "$OUT/agora-hub-linux-x86_64.tar.gz" hub web; rm -rf "$OUT/hubpkg"
-AIN=Hermes-$V.AppImage; cp "$AI" "$OUT/$AIN"; cp "$AI.sig" "$OUT/$AIN.sig"; cp "$APK" "$OUT/hermes-$V.apk"
+AIN=Agora-$V.AppImage; cp "$AI" "$OUT/$AIN"; cp "$AI.sig" "$OUT/$AIN.sig"; cp "$APK" "$OUT/agora-$V.apk"
 IFS=. read -r MA MI PA <<<"${V%%-*}"   # 0.2.0-rc1 → 0 2 0
 cat > "$OUT/latest.json" <<JSON
 { "version": "$V", "notes": "$NOTES", "pub_date": "$(date -u +%FT%TZ)",
   "platforms": { "linux-x86_64": { "signature": "$(cat "$AI.sig")", "url": "$BASE/$AIN" } } }
 JSON
-echo "{ \"versionCode\": $((MA*1000000+MI*1000+PA)), \"version\": \"$V\", \"apk\": \"hermes-$V.apk\", \"sha256\": \"$(sha256sum "$APK" | cut -d' ' -f1)\" }" > "$OUT/android.json"
+echo "{ \"versionCode\": $((MA*1000000+MI*1000+PA)), \"version\": \"$V\", \"apk\": \"agora-$V.apk\", \"sha256\": \"$(sha256sum "$APK" | cut -d' ' -f1)\" }" > "$OUT/android.json"
 # Con sufijo (-rc1) es pre-release: /releases/latest no lo ve, así que las apps instaladas no se actualizan a él.
 PRE=(); [ "$V" = "${V%%-*}" ] || PRE=(--prerelease)
 gh release create "v$V" "${PRE[@]}" --repo "$REPO" --title "Agora v$V" --notes "$NOTES" "$OUT"/*

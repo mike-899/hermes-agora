@@ -67,7 +67,7 @@
   const addUser = () => act(async () => { await call('user.add', { name: newUser.trim() }); newUser = ''; users = (await call('users')).users }, 'Persona creada')
   async function removeUser(u: string) {
     if (!(await dialog.confirm(`Se borra a ${u} con TODO su home (memoria local, claves, archivos). No se puede deshacer.`))) return
-    const typed = prompt(`Escribí «${u}» para confirmar`)
+    const typed = await dialog.prompt(`Escribí «${u}» para confirmar`)
     if (typed !== u) return void (error = 'Cancelado: el nombre no coincide')
     await act(async () => { await call('user.remove', { name: u, confirm: typed }); users = (await call('users')).users }, 'Persona borrada')
   }
