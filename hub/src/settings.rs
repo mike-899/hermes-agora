@@ -60,7 +60,7 @@ fn name_file(state: &Path) -> PathBuf { state.join("assistant-name.txt") }
 fn get(state: &Path, device: &str) -> Value {
     let cfg = std::fs::read_to_string(home().join("config.yaml")).unwrap_or_default();
     let values: serde_json::Map<String, Value> = EDITABLE.iter().map(|(k, _)| (k.to_string(), json!(yaml_get(&cfg, k)))).collect();
-    json!({"person": std::env::var("USER").unwrap_or_default(), "host": is_host(), "device": device, "version": env!("CARGO_PKG_VERSION"),
+    json!({"person": std::env::var("USER").unwrap_or_default(), "home": std::env::var("HOME").unwrap_or_default(), "host": is_host(), "device": device, "version": env!("CARGO_PKG_VERSION"),
            "assistant": {"name": std::fs::read_to_string(name_file(state)).unwrap_or_default().trim(),
                          "soul": std::fs::read_to_string(home().join("SOUL.md")).unwrap_or_default()},
            "values": values})
@@ -135,7 +135,8 @@ pub async fn dispatch(state: &Path, m: &str, p: &Value, device: &str) -> Result<
             devices::revoke(state, n)?; // como `agora pair`: si ya existía, se reemplaza
             let token = devices::pair(state, n)?;
             let base = std::env::var("HUB_PUBLIC_URL").unwrap_or_else(|_| format!("http://{}", std::env::var("HUB_ADDR").unwrap_or_else(|_| "127.0.0.1:7001".into())));
-            Ok(json!({"name": n, "token": token, "url": format!("{}/#token={token}", base.trim_end_matches('/'))}))
+            let url = format!("{}/#token={token}", base.trim_end_matches('/'));
+            Ok(json!({"name": n, "token": token, "qr": devices::qr_svg(&url), "url": url}))
         }
         "settings.revoke" => {
             let n = p["name"].as_str().unwrap_or("");
@@ -189,6 +190,11 @@ pub async fn dispatch(state: &Path, m: &str, p: &Value, device: &str) -> Result<
             if p["confirm"].as_str() != Some(n) { bail!("escribí el nombre para confirmar"); }
             Ok(json!({"output": agora(&["user", "remove", n], &format!("{n}\n"), true).await?}))
         }
+        "settings.reset" => {
+            if p["confirm"].as_str() != Some("BORRAR") { bail!("escribí BORRAR para confirmar"); }
+            let args: &[&str] = if p["backup"].as_bool() == Some(true) { &["reset", "--backup"] } else { &["reset"] };
+            Ok(json!({"output": agora(args, "BORRAR\n", false).await?}))
+        }
         _ => bail!("método del Hub desconocido: hub.{m}"),
     }
 }
@@ -228,6 +234,12 @@ mod tests {
         for (m, p) in [("settings.user.add", json!({"name": "ana"})), ("settings.user.remove", json!({"name": "ana", "confirm": "ana"})), ("settings.users", json!({}))] {
             assert!(dispatch(d, m, &p, "tel").await.unwrap_err().to_string().contains("anfitrión"), "{m}");
         }
+    }
+
+    #[tokio::test]
+    async fn reset_needs_confirmation() {
+        let e = dispatch(std::path::Path::new("/nonexistent"), "settings.reset", &json!({"backup": true}), "tel").await.unwrap_err();
+        assert!(e.to_string().contains("BORRAR"));
     }
 
     #[test]

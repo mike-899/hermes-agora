@@ -131,3 +131,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// QR del enlace de emparejamiento como SVG (para la web), sin features extra del crate.
+pub fn qr_svg(url: &str) -> String {
+    let Ok(c) = qrcode::QrCode::new(url.as_bytes()) else { return String::new() };
+    let w = c.width();
+    let mut d = String::new();
+    for (i, col) in c.to_colors().iter().enumerate() {
+        if *col == qrcode::Color::Dark { d += &format!("M{} {}h1v1h-1z", i % w + 2, i / w + 2); }
+    }
+    format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {s} {s}\" shape-rendering=\"crispEdges\"><rect width=\"{s}\" height=\"{s}\" fill=\"#fff\"/><path d=\"{d}\" fill=\"#000\"/></svg>", s = w + 4)
+}
+
+#[cfg(test)]
+mod qr_tests {
+    #[test]
+    fn svg_has_modules() {
+        let s = super::qr_svg("https://x/#token=abc");
+        assert!(s.starts_with("<svg") && s.contains("h1v1"));
+    }
+}

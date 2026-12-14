@@ -120,6 +120,16 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 - Límites: el listado `GET /banks` sigue mostrando nombres y cantidad de hechos de todos los bancos (Hindsight no tiene hook para filtrarlo; el contenido no). Cualquier persona autenticada accede a cualquier `project-*` (Hindsight corre como el anfitrión y no lee los marcadores en homes 700).
 - **Sin probar**: instalación completa con turnos reales (Hermes mandando la clave; el proveedor la lee de `HINDSIGHT_API_KEY` según su código), migración de una instalación vieja (alcanza con volver a correr el instalador), NixOS con `hindsight.enable`.
 
+## Primer uso, perfil, reset y QR (2026-12-13, sin versionar)
+
+- **Primer uso**: sin la marca `--hermes-setup`, la web crea el proyecto **Home** en `~` (sin marcador `.agora`) y arranca ahí el setup inicial (quién sos, asistente, estética); el mismo agente sigue con el setup de Home. Se sacó la pantalla de bienvenida.
+- **Home no es compartido**: Plugin-Agora ignora un proyecto nativo cuya carpeta es `~` (si no, todo chat bajo `~` perdía la memoria privada). Test `test_home_project_in_tilde_is_not_shared`.
+- **Configuración** se abre desde el menú del perfil (abajo a la izquierda), con «Cerrar sesión»; se quitó el engranaje del encabezado.
+- **Empezar de cero** (Configuración): checkbox de backup + escribir BORRAR → `hub.settings.reset` → `agora reset [--backup]`. Borra bancos propios de Hindsight (`person-<yo>`, `bot-<yo>-*`), `state.db`, `projects.db`, `SOUL.md`, `memories/`, `sessions/`, `profiles/`, `cron/` y el estado del Hub salvo `devices.json` y `secrets`; reinicia gateway y Hub a los 3 s. El backup va a `~/agora-backups/<fecha>/` (ZIP de cada banco vía `document-transfer/export` y tar de `~/.hermes` + estado del Hub).
+- **QR**: emparejar desde Configuración → Dispositivos muestra el QR (SVG generado por el Hub). En Android, la pantalla de acceso tiene «Escanear QR de emparejamiento» (usa `HermesNative.scan()` del shell; sin recompilar el APK).
+
+Sin probar: todo esto en pantalla con Hub y gateway reales (la credencial de Claude está vencida); `agora reset` contra Hindsight real (export asíncrono y descarga); el escaneo en Android; `agora reset` en NixOS (el módulo no instala el CLI `agora`).
+
 ## Pendientes y sin probar
 ### QA en Docker y arreglos (2026-12-10, sin versionar)
 - Reporte, notas y estado de cada arreglo en [`QA.md`](QA.md). Instalador probado de punta a punta en Arch (Docker) con haiku, incluida la reinstalación encima. Re-prueba sobre v0.2.0-rc2 publicada: la mayoría de los arreglos verificados; quedan C2, `revision_conflict`, foco del Texto del editor, `prompt()` en Home/pizarra y menores (ver `QA.md`). Sin probar: memoria entre personas, bots, widgets, commons.

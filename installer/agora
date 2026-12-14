@@ -22,13 +22,15 @@ Uso: agora <comando>
   user remove <nombre>   borra una persona y su usuario Unix (solo el anfitrión, con sudo)
   update [vX.Y.Z]   actualiza Hub, web, plugin, Hermes y Hindsight a la última versión (solo el anfitrión, con sudo);
                     no borra chats ni memoria
+  reset [--backup]  borra chats, proyectos, bots, memoria privada y ajustes de la app de esta persona para empezar
+                    de cero; con --backup antes guarda todo en ~/agora-backups/ (pide escribir BORRAR)
   version           versión de agora
 EOF
 }
 
 # Config del Hub de esta persona (~/.config/agora-hub/<puerto>.env, la escribe persona.sh).
 load_hub() {
-  ENV=$(ls "$HOME"/.config/agora-hub/*.env 2>/dev/null | head -1)
+  ENV=$(ls "$HOME"/.config/agora-hub/*.env 2>/dev/null | head -1 || true)
   [ -n "$ENV" ] || { echo "No hay Agora-Hub configurado para $(id -un) (falta ~/.config/agora-hub/<puerto>.env)." >&2; exit 1; }
   PORT=$(basename "$ENV" .env)
   set -a; . "$ENV"; set +a
@@ -146,6 +148,47 @@ user_remove() {
   echo "Usuario $p borrado."
 }
 
+# Reset de ESTA persona: no toca su usuario Unix, sus archivos, claves (.env), config.yaml ni dispositivos emparejados.
+reset() {
+  load_hub
+  local H=${HERMES_HOME:-$HOME/.hermes} st=${HUB_STATE:-$HOME/.local/state/agora-hub} me ans out py
+  read -r -p "Se borran chats, proyectos, bots, memoria privada y ajustes de la app de $(id -un). Escribí BORRAR para confirmar: " ans
+  [ "$ans" = BORRAR ] || { echo "Cancelado."; exit 1; }
+  me=$(id -un); py=$(command -v python3 || echo /opt/hermes-agora/venv/bin/python)
+  # Memoria en Hindsight: los bancos propios (person-<yo>, bot-<yo>-*); con --backup, cada uno exportado como ZIP.
+  out=""
+  if [ "${1:-}" = --backup ]; then out=$HOME/agora-backups/$(date +%Y%m%d-%H%M%S); mkdir -p "$out"; chmod 700 "$HOME/agora-backups"; fi
+  KEY=$(sed -n 's/^HINDSIGHT_API_KEY=//p' "$H/.env" 2>/dev/null | head -1) ME=$me OUT=$out URL=$HINDSIGHT "$py" - <<'EOF' || echo "Aviso: no pude limpiar la memoria de Hindsight (¿está caído?)."
+import json, os, time, urllib.request as u
+url, me, out = os.environ["URL"] + "/v1/default", os.environ["ME"], os.environ["OUT"]
+def call(m, path, raw=False):
+    r = u.Request(url + path, method=m, headers={"Authorization": "Bearer " + os.environ["KEY"]})
+    with u.urlopen(r, timeout=120) as f:
+        b = f.read()
+    return b if raw else json.loads(b or b"{}")
+banks = [b.get("bank_id") or b.get("id") for b in call("GET", "/banks").get("banks", [])]
+for b in [b for b in banks if b == f"person-{me}" or (b or "").startswith(f"bot-{me}-")]:
+    if out:
+        op = call("POST", f"/banks/{b}/document-transfer/export?include_observations=true")["operation_id"]
+        for _ in range(600):
+            st = call("GET", f"/banks/{b}/operations/{op}")
+            if st.get("status") in ("completed", "failed"): break
+            time.sleep(1)
+        if st.get("status") != "completed": raise SystemExit(f"falló el backup de {b}: no borro nada")
+        key = (st.get("result_metadata") or {})["storage_key"]
+        open(f"{out}/{b}.zip", "wb").write(call("GET", f"/files/download/{key}", raw=True))
+    call("DELETE", f"/banks/{b}")
+    print(f"memoria {b}: borrada")
+EOF
+  [ -z "$out" ] || { tar -C "$HOME" -czf "$out/hermes-y-app.tar.gz" "$(realpath --relative-to="$HOME" "$H")" "$(realpath --relative-to="$HOME" "$st")"; chmod -R go-rwx "$out"; echo "Backup en $out"; }
+  rm -rf "$H"/state.db* "$H"/projects.db* "$H/SOUL.md" "$H/memories" "$H/sessions" "$H/profiles" "$H/cron"
+  find "$st" -mindepth 1 -maxdepth 1 ! -name devices.json ! -name secrets -exec rm -rf {} +
+  # Reinicio diferido: este comando lo puede estar corriendo el mismo Hub.
+  systemd-run --user --quiet --on-active=3 systemctl --user restart hermes-gateway.service "hub@$PORT" 2>/dev/null \
+    || echo "Reiniciá a mano: systemctl --user restart hermes-gateway hub@$PORT"
+  echo "Listo: $(id -un) empieza de cero."
+}
+
 # Baja el instalador de la versión pedida (o la última, pre-releases incluidos) y corre run.sh update.
 update() {
   need_root
@@ -183,6 +226,7 @@ case ${1:-help} in
         case $2 in add) user_add "$3" ;; remove) user_remove "$3" ;; *) usage; exit 2 ;; esac ;;
   version|--version|-V) echo "agora $VERSION" ;;
   update) update "${2:-}" ;;
+  reset) reset "${2:-}" ;;
   help|--help|-h) usage ;;
   *) usage; exit 2 ;;
 esac

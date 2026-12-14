@@ -116,8 +116,11 @@ def _native_rows(home: str | Path | None) -> list[tuple[str, str]]:
 
 def _native_in(db_path: Path, cwd: str) -> str | None:
     target = str(Path(cwd).expanduser().resolve())
+    # El proyecto Home vive en ~ y contendría todo: no es un proyecto compartido, así lo de ~ sigue en la memoria privada.
+    home = str(Path.home()).rstrip("/")
     owners = [(slug, folder.rstrip("/")) for slug, folder in _rows(db_path)
-              if folder and (target == folder.rstrip("/") or target.startswith(folder.rstrip("/") + "/"))]
+              if folder and folder.rstrip("/") != home
+              and (target == folder.rstrip("/") or target.startswith(folder.rstrip("/") + "/"))]
     if not owners:
         return None
     slug = max(owners, key=lambda o: len(o[1]))[0].lower()

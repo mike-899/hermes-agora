@@ -48,9 +48,10 @@ class Projects {
     this.theme = id && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? await hub.call('hub.theme.get', { project: id }).catch(() => ({})) : {}
   }
 
-  async create(name: string, folder?: string): Promise<string | undefined> {
+  /** `share = false` (el Home en ~): sin marcador, así Plugin-Agora no lo trata como proyecto compartido. */
+  async create(name: string, folder?: string, share = true): Promise<string | undefined> {
     const r: any = await hub.call('projects.create', { name, folders: folder ? [folder] : undefined })
-    await this.mark(r?.project, folder)
+    if (share) await this.mark(r?.project, folder)
     await this.load()
     const id = r?.project?.id ?? r?.id
     if (id) await this.select(id)

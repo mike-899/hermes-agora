@@ -32,23 +32,25 @@
   let thread = $state<HTMLElement>()
   let setupOpen = $state(false)
   let botFormOpen = $state(false)
-  // Primera apertura: sin la marca `--hermes-setup` en el tema global se muestra la bienvenida (en vez de caer en un chat de setup sin contexto).
-  let welcome = $state(false)
+  // Primera apertura (sin la marca `--hermes-setup` en el tema global): se crea el proyecto Home en ~ y arranca el setup
+  // inicial ahí; el mismo agente sigue después con el setup de Home.
+  const FIRST_HELLO = 'Hola, es mi primera vez en Agora. Primero hagamos el setup inicial: entrevistame sobre quién soy y cómo querés que sea mi asistente (nombre y personalidad, p. ej. un personaje; guardala en ~/.hermes/SOUL.md) y la estética general. Cuando terminemos eso, seguí vos mismo con el setup de este proyecto Home, que es mi carpeta personal (~): preguntame cómo lo quiero usar y organizar, sin tocar archivos existentes sin preguntar. Empecemos.'
   async function checkHomeSetup() {
     try { if (localStorage.getItem('hermes-home-setup-v2')) return } catch {}
     const g = (await hub.call('hub.theme.get', { project: '_global' }).catch(() => null)) as Record<string, string> | null
-    welcome = !!g && !g['--hermes-setup'] && !pending
-  }
-  async function homeSetup() {
-    const home = projects.list.find((p) => p.isNoProject)
+    if (!g || g['--hermes-setup'] || pending) return
+    const me: any = await hub.call('hub.settings.get', {}).catch(() => null)
+    if (!me?.home) return
+    const home = projects.list.find((p) => p.path?.replace(/\/$/, '') === me.home)
     if (home) await projects.select(home.id)
-    // Home no tiene carpeta: sin cwd el gateway lo corre en Home. La marca se pone solo si el setup arrancó (si falla, se reintenta al recargar).
-    if (!(await startSetup(home?.id ?? '_global', 'Hola, es mi primera vez en Agora. Este setup es de mi Home, no de un proyecto: entrevistame sobre quién soy, cómo querés que sea mi asistente (personalidad, p. ej. un personaje) y la estética; saltá lo de carpeta y documentos. Empecemos.', false))) return
-    welcome = false
+    else if (!(await projects.create('Home', me.home, false).catch((e) => void dialog.alert(`No se pudo crear el proyecto Home: ${e?.message ?? e}`)))) return
+    // La marca se pone solo si el setup arrancó (si falla, se reintenta al recargar).
+    if (!projects.active || !(await startSetup(projects.active.id, FIRST_HELLO))) return
     await hub.call('hub.theme.set', { project: '_global', tokens: { '--hermes-setup': '1' }, merge: true })
     try { localStorage.setItem('hermes-home-setup-v2', '1') } catch {}
   }
   let menusOpen = $state(false)
+  let profileOpen = $state(false)
   let openedBot = $state('')
   // Setup en curso (lo guarda el hub): mientras exista, la interfaz solo deja seguir ese chat.
   let pending = $state<{ project: string; session_id: string } | null>(null)
@@ -77,9 +79,6 @@
   })
 
   const themeSheet = $derived(`<style>${themeCss(projects.theme)}.ws-shot { width: 100%; border: var(--border-w, 1px) solid var(--border, currentColor); }
-  .welcome { max-width: 28rem; display: grid; gap: 10px; color: var(--fg); }
-  .welcome h2 { margin: 0; font-size: 16px; }
-  .welcome .row { display: flex; flex-wrap: wrap; gap: 8px; }
   .err { color: var(--danger); }
   @media (pointer: coarse) {
     .composer .box :global(.icon-btn), .top :global(.icon-btn), .box .actions :global(.send) { width: 40px; height: 40px; }
@@ -425,6 +424,23 @@
     } catch { hostErr = 'Dirección inválida: usá host:puerto o http(s)://…' }
   }
 
+  // Android: el shell expone HermesNative.scan() (Google Code Scanner) también a la web del Hub.
+  const native = (globalThis as any).HermesNative as { scan?: () => void } | undefined
+  let scanErr = $state('')
+  function scan() {
+    scanErr = ''
+    ;(globalThis as any).onScan = (raw: string) => {
+      try {
+        const u = new URL(raw)
+        const t = new URLSearchParams(u.hash.slice(1)).get('token')
+        if (!/^https?:$/.test(u.protocol) || !t) throw 0
+        if (u.origin === location.origin) hub.login(t)
+        else location.href = u.href // QR de otro servidor: la web de ese Hub toma el token
+      } catch { scanErr = 'El QR no es un enlace de emparejamiento de Agora' }
+    }
+    native?.scan?.()
+  }
+
   function login(e: Event) {
     e.preventDefault()
     hub.login(tokenInput)
@@ -442,10 +458,12 @@
   <main class="gate">
     <form onsubmit={login}>
       <h1>Agora</h1>
-      {#if hub.authFailed}<p class="err" role="alert">El servidor rechazó el acceso de este dispositivo: el código venció o fue revocado. Pedí uno nuevo con <code>agora pair &lt;nombre&gt;</code> y pegalo acá.</p>
+      {#if hub.authFailed}<p class="err" role="alert">El servidor rechazó el acceso de este dispositivo: el código venció o fue revocado. Pedí uno nuevo (Configuración → Dispositivos en otro dispositivo, o <code>agora pair &lt;nombre&gt;</code>) y pegalo o escanealo acá.</p>
       {:else}<p>Pegá el código de acceso de este dispositivo (se genera con <code>agora pair &lt;nombre&gt;</code> en el servidor).</p>{/if}
       <input type="password" bind:value={tokenInput} placeholder="código de acceso" autocomplete="off" aria-label="Código de acceso" />
       <button class="primary" disabled={!tokenInput.trim()}>Entrar</button>
+      {#if native?.scan}<button type="button" class="ghost" onclick={scan}>Escanear QR de emparejamiento</button>{/if}
+      {#if scanErr}<p class="err" role="alert">{scanErr}</p>{/if}
     </form>
     <form onsubmit={changeHost}>
       <p class="muted">¿Otro servidor? Escribí su dirección o pegá el enlace de emparejamiento (volver a emparejar).</p>
@@ -503,13 +521,21 @@
           </section>
         {/each}
       </nav>
-      <footer>
-        <span class="avatar" aria-hidden="true">{(hub.device || '?').slice(0, 1).toUpperCase()}</span>
-        <span class="grow who">
-          <b>{hub.device || '…'}</b>
-          <small><span class="dot" class:on={hub.ready}></span>{hub.ready ? 'conectado' : 'sin conexión'}</small>
-        </span>
-        <button class="icon-btn" onclick={() => hub.logout()} title="Salir" aria-label="Salir">{@render icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}</button>
+      <footer class="profile">
+        {#if profileOpen}
+          <div class="menu" role="menu">
+            <button class="chat" role="menuitem" onclick={() => { profileOpen = false; menusOpen = true }}>{@render icon('M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v3M12 18v3M3 12h3M18 12h3')} Configuración</button>
+            <button class="chat" role="menuitem" onclick={() => hub.logout()}>{@render icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')} Cerrar sesión</button>
+          </div>
+        {/if}
+        <button class="me" onclick={() => (profileOpen = !profileOpen)} aria-expanded={profileOpen} aria-haspopup="menu">
+          <span class="avatar" aria-hidden="true">{(hub.device || '?').slice(0, 1).toUpperCase()}</span>
+          <span class="grow who">
+            <b>{hub.device || '…'}</b>
+            <small><span class="dot" class:on={hub.ready}></span>{hub.ready ? 'conectado' : 'sin conexión'}</small>
+          </span>
+          {@render icon('M6 15l6-6 6 6')}
+        </button>
       </footer>
       <div class="grip l" role="separator" aria-orientation="vertical" onpointerdown={(e) => resize('left', e)}></div>
     </aside>{/if}
@@ -523,7 +549,6 @@
         <span class="spacer"></span>
         <div class="tabs" aria-label="Pestañas"></div>
         {#if !hub.ready}<span class="conn">{hub.socket === 'open' ? 'esperando al gateway…' : 'reconectando…'}</span>{/if}
-        <button class="icon-btn" onclick={() => (menusOpen = true)} aria-label="Configuración">{@render icon('M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v3M12 18v3M3 12h3M18 12h3')}</button>
         <button class="icon-btn" class:on={rightOpen} onclick={() => (rightOpen = !rightOpen)} aria-label="Contexto" aria-pressed={rightOpen}>{@render icon('M4 5h16v14H4zM15 5v14')}</button>
       </header>
 
@@ -558,16 +583,8 @@
         <div class="col">
           {#if !chat}
             <div class="empty">
-              {#if welcome}
-                <div class="welcome">
-                  <h2>Te damos la bienvenida a Agora</h2>
-                  <p>Agora es tu espacio de trabajo con un asistente: organizás tu trabajo en proyectos (una carpeta, chats y memoria compartida) y charlás con el asistente en cada uno.</p>
-                  <div class="row"><button class="primary" onclick={() => (setupOpen = true)}>Crear mi primer proyecto</button><button class="ghost" onclick={homeSetup}>Personalizar mi asistente</button></div>
-                </div>
-              {:else}
-                <p>Elegí un chat o creá uno nuevo.</p>
-                {#if projects.active}<button class="ghost" onclick={newChat}>Nuevo chat</button>{/if}
-              {/if}
+              <p>Elegí un chat o creá uno nuevo.</p>
+              {#if projects.active}<button class="ghost" onclick={newChat}>Nuevo chat</button>{/if}
             </div>
           {:else if chat.loading}
             <div class="loading" aria-live="polite"><span class="spinner"></span>Abriendo chat…</div>

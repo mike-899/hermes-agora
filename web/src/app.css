@@ -117,6 +117,10 @@ section.active .project .ic { transform: rotate(90deg); }
 .chat.new { display: flex; color: var(--fg); }
 .chat.new .ic { width: 14px; }
 .chat.current { background: var(--surface-2); color: var(--fg); }
+.left footer.profile { position: relative; }
+.profile .me { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px; background: none; border: 0; color: inherit; text-align: left; border-radius: var(--radius-sm); cursor: pointer; }
+.profile .me:hover { background: var(--accent-soft); }
+.profile .menu { position: absolute; bottom: 100%; left: 0; right: 0; z-index: 5; display: grid; padding: 4px; margin-bottom: 4px; background: var(--surface); border: 1px solid var(--border, var(--accent-soft)); border-radius: var(--radius-sm); box-shadow: 0 6px 20px #0004; }
 .left footer { display: flex; align-items: center; gap: 8px; padding: 8px 4px 0; border-top: var(--border-w) solid var(--line); margin-top: 6px; font-size: 13px; }
 .avatar { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 600; flex: none; }
 .who { display: grid; line-height: 1.25; }

@@ -9,7 +9,7 @@
 
   let { onclose }: { onclose: () => void } = $props()
   const RELEASES = 'https://github.com/mike-899/hermes-agora/releases'
-  type Sec = 'assistant' | 'behavior' | 'memory' | 'devices' | 'projects' | 'users' | 'cron' | 'plugins' | 'appearance' | 'about'
+  type Sec = 'assistant' | 'behavior' | 'memory' | 'devices' | 'projects' | 'users' | 'cron' | 'plugins' | 'appearance' | 'reset' | 'about'
   let sec = $state<Sec>('assistant')
   let me = $state<any>(null)
   let error = $state('')
@@ -31,7 +31,7 @@
   let mem = $state<any>(null)
   // Dispositivos
   let devices = $state<{ name: string; created: number }[]>([])
-  let newDevice = $state(''), paired = $state<{ name: string; url: string } | null>(null)
+  let newDevice = $state(''), paired = $state<{ name: string; url: string; qr?: string } | null>(null)
   // Proyectos
   let projs = $state<any[]>([]), members = $state<Record<string, string[]>>({}), addTo = $state<Record<string, string>>({})
   // Usuarios (anfitrión)
@@ -40,7 +40,7 @@
   let jobs = $state<any[]>([]), plugins = $state<any[]>([]), sections = $state<{ title: string; rows?: string[][] }[]>([])
   let look = $state<Appearance>(loadAppearance())
 
-  const NAV: [Sec, string][] = [['assistant', 'Asistente'], ['behavior', 'Comportamiento'], ['memory', 'Memoria'], ['devices', 'Dispositivos'], ['projects', 'Proyectos'], ['users', 'Usuarios'], ['cron', 'Tareas'], ['plugins', 'Plugins'], ['appearance', 'Apariencia'], ['about', 'Acerca de']]
+  const NAV: [Sec, string][] = [['assistant', 'Asistente'], ['behavior', 'Comportamiento'], ['memory', 'Memoria'], ['devices', 'Dispositivos'], ['projects', 'Proyectos'], ['users', 'Usuarios'], ['cron', 'Tareas'], ['plugins', 'Plugins'], ['appearance', 'Apariencia'], ['reset', 'Empezar de cero'], ['about', 'Acerca de']]
   const nav = $derived(NAV.filter(([s]) => s !== 'users' || me?.host))
 
   async function load() {
@@ -75,6 +75,16 @@
   const toggle = (p: any) => act(async () => { await hub.call('plugins.manage', { action: 'toggle', key: p.key ?? p.name, enable: !p.enabled }); await load() })
   const look_ = (patch: Partial<Appearance>) => { look = { ...look, ...patch }; saveAppearance(look) }
   const check = () => { const u = (window as { HermesUpdater?: { check(): void } }).HermesUpdater; if (u) { u.check(); note = 'Buscando actualizaciones…' } else note = 'Esta app se actualiza sola al abrirla; en el navegador siempre ves la última versión.' }
+  // Reset
+  let backup = $state(true), typed = $state('')
+  async function reset() {
+    if (!(await dialog.confirm(backup ? 'Se guarda un backup y después se borra todo. ¿Seguir?' : 'Se borra todo SIN backup. No se puede deshacer. ¿Seguir?'))) return
+    const r: any = await act(() => call('reset', { backup, confirm: typed }))
+    if (!r) return
+    await dialog.alert(r.output.trim())
+    try { localStorage.clear() } catch {}
+    setTimeout(() => location.reload(), 4000) // el Hub se reinicia a los 3 s
+  }
   const when = (t: number) => new Date(t * 1000).toLocaleDateString()
 </script>
 
@@ -131,7 +141,9 @@
         <button class="primary" disabled={busy || !newDevice.trim()}>Emparejar</button>
       </form>
       {#if paired}
-        <p>Abrí este enlace en «{paired.name}» (se muestra una sola vez):</p>
+        <p>Escaneá el QR desde «{paired.name}» o abrí el enlace (se muestra una sola vez):</p>
+        <!-- SVG que arma el Hub (solo rects), no texto de usuario -->
+        {#if paired.qr}<div class="qr">{@html paired.qr}</div>{/if}
         <code class="url">{paired.url}</code>
         <button class="ghost fit" onclick={() => navigator.clipboard?.writeText(paired!.url)}>Copiar enlace</button>
       {/if}
@@ -172,6 +184,13 @@
         <select value={look.size} onchange={(e) => look_({ size: +e.currentTarget.value })}>{#each SIZES as s}<option value={s}>{s} px{s === 14 ? ' (normal)' : ''}</option>{/each}</select>
       </label>
       <p class="muted">Se guarda solo en este dispositivo.</p>
+    {:else if sec === 'reset'}
+      <p>Borra tus chats, proyectos, bots, memoria privada y los ajustes de la app, y arranca el primer uso de nuevo. No toca tus archivos ni los dispositivos emparejados.</p>
+      <label class="row"><input type="checkbox" bind:checked={backup} /> Hacer un backup antes (queda en <code>~/agora-backups/</code> en el servidor)</label>
+      <form class="row" onsubmit={(e) => { e.preventDefault(); reset() }}>
+        <input bind:value={typed} placeholder="Escribí BORRAR" aria-label="Escribí BORRAR para confirmar" autocomplete="off" />
+        <button class="primary" disabled={busy || typed !== 'BORRAR'}>{busy ? 'Borrando…' : 'Empezar de cero'}</button>
+      </form>
     {:else}
       <p>hermes-agora <b>{me?.version ?? '…'}</b> · persona <b>{me?.person}</b>{me?.host ? ' (anfitrión)' : ''}</p>
       <div class="row"><a href={RELEASES} target="_blank" rel="noopener">Novedades</a><button class="ghost" onclick={check}>Buscar actualizaciones</button></div>
@@ -211,4 +230,6 @@
     section { padding: 12px; }
     input, select, textarea { font-size: 16px; } /* evita zoom de iOS */
   }
+  .qr { width: min(240px, 100%); }
+  .qr :global(svg) { display: block; width: 100%; height: auto; }
 </style>

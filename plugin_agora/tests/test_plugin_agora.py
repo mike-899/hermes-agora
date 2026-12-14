@@ -219,6 +219,17 @@ def test_native_hermes_project_is_detected(tmp_path):
     assert core.resolve_project("inari", str(work / "asd"), ["inari", "asd"], home) == "inari"  # gana /project use
 
 
+def test_home_project_in_tilde_is_not_shared(tmp_path, monkeypatch):
+    home, user = tmp_path / "hermes", tmp_path / "ana"
+    monkeypatch.setenv("HOME", str(user))
+    make_native_project(home, "home", user)
+    make_native_project(home, "web", user / "web")
+    (user / "notas").mkdir(parents=True)
+    (user / "web").mkdir(parents=True, exist_ok=True)
+    assert core.native_project(home, str(user / "notas")) is None  # Home no captura ~: sigue la memoria privada
+    assert core.native_project(home, str(user / "web")) == "web"
+
+
 def test_bot_profile_sees_the_persons_native_projects(tmp_path):
     """Un bot (<raíz>/profiles/<bot>) no tiene projects.db propio: usa el de la persona; si tiene el suyo, gana."""
     root, work = tmp_path / "hermes", tmp_path / "Projects"
