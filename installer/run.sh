@@ -229,7 +229,8 @@ update_personas() {
     h=${env%/.config/agora-hub/*}; p=$(stat -c %U "$h"); port=$(basename "$env" .env)
     echo "— $p (puerto $port)"
     bash "$OPT/hs-key.sh" "$p" "$HOST_USER"
-    as "$p" bash -c 'rm -rf ~/.hermes/plugins/agora && cp -r /opt/hermes-agora/plugin ~/.hermes/plugins/agora'
+    # La persona y cada bot (perfil) tienen su copia del plugin: se renuevan todas.
+    as "$p" bash -c 'for d in ~/.hermes ~/.hermes/profiles/*; do [ -d "$d/plugins/agora" ] || continue; rm -rf "$d/plugins/agora" && cp -r /opt/hermes-agora/plugin "$d/plugins/agora"; done'
     as "$p" systemctl --user restart "hub@$port"
     as "$p" systemctl --user try-restart hermes-gateway.service || true
   done
