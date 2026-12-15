@@ -118,6 +118,9 @@ section.active .project .ic { transform: rotate(90deg); }
 .chat.new .ic { width: 14px; }
 .chat.current { background: var(--surface-2); color: var(--fg); }
 .left footer.profile { position: relative; }
+.left .update { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 8px 4px; padding: 8px; font-size: .85em; background: var(--accent-soft); border-radius: var(--radius-sm); }
+.left .update progress { width: 100%; accent-color: var(--accent); }
+.left .update .err { width: 100%; color: var(--danger); }
 .profile .me { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px; background: none; border: 0; color: inherit; text-align: left; border-radius: var(--radius-sm); cursor: pointer; }
 .profile .me:hover { background: var(--accent-soft); }
 .profile .menu { position: absolute; bottom: 100%; left: 0; right: 0; z-index: 5; display: grid; padding: 4px; margin-bottom: 4px; background: var(--surface); border: 1px solid var(--border, var(--accent-soft)); border-radius: var(--radius-sm); box-shadow: 0 6px 20px #0004; }

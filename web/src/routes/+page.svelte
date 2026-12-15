@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { updater } from '$lib/update.svelte'
   import { hub } from '$lib/hub.svelte'
   import { dialog } from '$lib/ui/dialog.svelte'
   import { projects } from '$lib/projects.svelte'
@@ -32,22 +33,31 @@
   let thread = $state<HTMLElement>()
   let setupOpen = $state(false)
   let botFormOpen = $state(false)
-  // Primera apertura (sin la marca `--hermes-setup` en el tema global): se crea el proyecto Home en ~ y arranca el setup
-  // inicial ahí; el mismo agente sigue después con el setup de Home.
-  const FIRST_HELLO = 'Hola, es mi primera vez en Agora. Primero hagamos el setup inicial: entrevistame sobre quién soy y cómo querés que sea mi asistente (nombre y personalidad, p. ej. un personaje; guardala en ~/.hermes/SOUL.md) y la estética general. Cuando terminemos eso, seguí vos mismo con el setup de este proyecto Home, que es mi carpeta personal (~): preguntame cómo lo quiero usar y organizar, sin tocar archivos existentes sin preguntar. Empecemos.'
+  // Setup: se ofrece (siempre preguntando) la primera vez, si no hay ningún proyecto o al volver a iniciar sesión.
+  // Corre en el proyecto Home (~), que se crea si falta; la primera vez es el setup inicial y sigue con el de Home.
+  const INTEGRATIONS = 'Después proponeme conectar cosas útiles, como WhatsApp u otras mensajerías y servicios que Hermes soporte; para cada una explicame qué gano y hacelo solo si digo que sí. Para lo visual usá widgets custom en este chat (widget_save y la vista): por ejemplo, para vincular WhatsApp mostrame el QR en un widget (convertí el código con qr_svg) y pasos claros, nunca solo texto en la terminal.'
+  const FIRST_HELLO = `Hola, es mi primera vez en Agora. Primero hagamos el setup inicial: entrevistame sobre quién soy y cómo querés que sea mi asistente (nombre y personalidad, p. ej. un personaje; guardala en ~/.hermes/SOUL.md) y la estética general. ${INTEGRATIONS} Cuando terminemos eso, seguí vos mismo con el setup de este proyecto Home, que es mi carpeta personal (~): preguntame cómo lo quiero usar y organizar, sin tocar archivos existentes sin preguntar. Empecemos.`
+  const HOME_HELLO = `Hola. Hagamos el setup de mi proyecto Home, que es mi carpeta personal (~): preguntame cómo lo quiero usar y organizar, sin tocar archivos existentes sin preguntar. ${INTEGRATIONS} Empecemos.`
+  let setupAsked = false
   async function checkHomeSetup() {
-    try { if (localStorage.getItem('hermes-home-setup-v2')) return } catch {}
+    let relogin = false
+    try { relogin = !!sessionStorage.getItem('agora-relogin') } catch {}
+    if ((setupAsked && !relogin) || pending) return
     const g = (await hub.call('hub.theme.get', { project: '_global' }).catch(() => null)) as Record<string, string> | null
-    if (!g || g['--hermes-setup'] || pending) return
+    if (!g) return
+    const first = !g['--hermes-setup']
+    try { sessionStorage.removeItem('agora-relogin') } catch {}
+    if (!first && !relogin && projects.list.length) return
+    setupAsked = true
+    const q = first ? '¡Bienvenido a Agora! ¿Arrancamos con el setup inicial? Tu asistente te entrevista y prepara tu proyecto Home.' : !projects.list.length ? 'No tenés ningún proyecto. ¿Lanzamos el setup de tu proyecto Home?' : '¿Querés lanzar el setup de tu proyecto Home?'
+    if (!(await dialog.confirm(q))) return
     const me: any = await hub.call('hub.settings.get', {}).catch(() => null)
     if (!me?.home) return
     const home = projects.list.find((p) => p.path?.replace(/\/$/, '') === me.home)
     if (home) await projects.select(home.id)
     else if (!(await projects.create('Home', me.home, false).catch((e) => void dialog.alert(`No se pudo crear el proyecto Home: ${e?.message ?? e}`)))) return
-    // La marca se pone solo si el setup arrancó (si falla, se reintenta al recargar).
-    if (!projects.active || !(await startSetup(projects.active.id, FIRST_HELLO))) return
-    await hub.call('hub.theme.set', { project: '_global', tokens: { '--hermes-setup': '1' }, merge: true })
-    try { localStorage.setItem('hermes-home-setup-v2', '1') } catch {}
+    if (!projects.active || !(await startSetup(projects.active.id, first ? FIRST_HELLO : HOME_HELLO))) return
+    if (first) await hub.call('hub.theme.set', { project: '_global', tokens: { '--hermes-setup': '1' }, merge: true })
   }
   let menusOpen = $state(false)
   let profileOpen = $state(false)
@@ -524,6 +534,21 @@
           </section>
         {/each}
       </nav>
+      {#if updater.version}
+        <div class="update" role="status">
+          {#if updater.ready}
+            <span class="grow">Agora {updater.version} instalada</span>
+            <button class="btn" onclick={() => updater.restart()}>Reiniciar</button>
+          {:else if updater.progress > -2}
+            <span class="grow">Actualizando a {updater.version}…{updater.progress >= 0 ? ` ${updater.progress} %` : ''}</span>
+            <progress max="100" value={updater.progress >= 0 ? updater.progress : undefined}></progress>
+          {:else}
+            <span class="grow">Hay una versión nueva: {updater.version}</span>
+            <button class="btn" onclick={() => updater.install()}>Actualizar</button>
+          {/if}
+          {#if updater.error}<small class="err">{updater.error}</small>{/if}
+        </div>
+      {/if}
       <footer class="profile">
         {#if profileOpen}
           <div class="menu" role="menu">

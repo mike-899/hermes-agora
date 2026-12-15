@@ -25,8 +25,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .on_page_load(update::on_page_load)
-        .invoke_handler(tauri::generate_handler![system::system])
+        .invoke_handler(tauri::generate_handler![system::system, update::update_check, update::update_install, update::update_restart])
         .setup(|app| {
             let change = MenuItemBuilder::with_id("change-hub", "Cambiar de Hub…").build(app)?;
             let menu = MenuBuilder::new(app).items(&[&SubmenuBuilder::new(app, "Hermes").item(&change).quit().build()?]).build()?;

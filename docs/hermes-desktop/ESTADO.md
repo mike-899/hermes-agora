@@ -279,3 +279,11 @@ Sin probar: la sincronización entre dos dispositivos con turnos reales; todo es
 
 ## Menú de Configuración: verificación visual
 - Revisado con Playwright contra un Hub local en 360 y 1440 px: sin errores de consola ni scroll horizontal. Se unificó el estilo de los `select`. Sin probar con gateway real: escritura de claves, sudo desde la unidad del anfitrión, `agora user add` desde la UI.
+
+## Setup ofrecido, aviso de actualización e integraciones (2026-12-14)
+
+- **Setup**: se ofrece con una pregunta (diálogo propio) la primera vez, cuando no hay ningún proyecto y al volver a iniciar sesión. La primera vez es el setup inicial y sigue con Home; las otras, el setup de Home.
+- **Integraciones**: el prompt del setup propone conectar WhatsApp y otras mensajerías, siempre pidiendo permiso, y mostrarlas con widgets custom. Nueva herramienta MCP `qr_svg` (texto → QR SVG para la plantilla de un widget).
+- **Actualización**: la UI pasa a la web, arriba del perfil: «Actualizar», barra de progreso y «Reiniciar» al terminar. Busca al abrir y cada hora. Escritorio: comandos `update_check`, `update_install` y `update_restart` (sin el diálogo nativo). Android: `HermesUpdater.install()` con progreso y `apply()`, que abre el instalador.
+- Tests: Hub 34, web 37, check sin errores nuevos. Escritorio y APK compilan.
+- **Sin probar**: el aviso con un release real (escritorio y Android), el setup en pantalla y la vinculación real de WhatsApp. Falta comprobar que Hermes entregue el código de vinculación como texto para `qr_svg`.

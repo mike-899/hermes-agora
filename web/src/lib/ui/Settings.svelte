@@ -3,6 +3,7 @@
   // Configuración: secciones a la izquierda (arriba en pantallas angostas). Todo lo que escribe pasa por métodos `hub.settings.*`
   // del Hub, que valida claves y valores; lo de solo lectura (config.show) y cron/plugins siguen por el gateway.
   import { hub } from '../hub.svelte'
+  import { updater } from '../update.svelte'
   import { dialog } from './dialog.svelte'
   import { models } from '../models.svelte'
   import { SIZES, loadAppearance, saveAppearance, type Appearance } from '../appearance'
@@ -74,7 +75,7 @@
   const cron = (action: string, j: any) => act(async () => { await hub.call('cron.manage', { action: action as any, name: j.job_id }); await load() })
   const toggle = (p: any) => act(async () => { await hub.call('plugins.manage', { action: 'toggle', key: p.key ?? p.name, enable: !p.enabled }); await load() })
   const look_ = (patch: Partial<Appearance>) => { look = { ...look, ...patch }; saveAppearance(look) }
-  const check = () => { const u = (window as { HermesUpdater?: { check(): void } }).HermesUpdater; if (u) { u.check(); note = 'Buscando actualizaciones…' } else note = 'Esta app se actualiza sola al abrirla; en el navegador siempre ves la última versión.' }
+  const check = () => { if (updater.native) { updater.check(); note = 'Buscando actualizaciones… si hay una, aparece arriba de tu perfil.' } else note = 'En el navegador siempre ves la última versión.' }
   // Reset
   let backup = $state(true), typed = $state('')
   async function reset() {

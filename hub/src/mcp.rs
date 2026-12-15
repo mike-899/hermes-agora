@@ -95,6 +95,8 @@ fn tools() -> Value {
          "inputSchema": s(json!({"view": {"type": "string"}, "project": project, "ids": {"type": "array", "items": {"type": "string"}}}), &["ids"])},
         {"name": "wb_clear", "description": "Borra todo de la pizarra del proyecto.",
          "inputSchema": s(json!({"view": {"type": "string", "description": "tu view id (chat Pizarra); alternativa a project"}, "project": project}), &[])},
+        {"name": "qr_svg", "description": "Convierte un texto (p. ej. el código de vinculación de WhatsApp u otra integración) en un QR SVG listo para pegar en la plantilla de un widget. Escaneable desde el teléfono.",
+         "inputSchema": s(json!({"text": {"type": "string"}}), &["text"])},
         {"name": "secrets_delete", "description": "Borra un archivo temporal de secretos (el que te pasó el widget `secrets`). Hacelo apenas lo uses; si no, se borra solo a los 10 minutos.",
          "inputSchema": s(json!({"file": {"type": "string"}}), &["file"])},
         {"name": "chats_list", "description": "Lista los chats del proyecto (id, título, último uso).",
@@ -252,6 +254,7 @@ pub async fn call(ctx: &Ctx<'_>, name: &str, a: &Value) -> Result<Value> {
         }
         "wb_get" => crate::wb::get(st, board(a)?),
         "secrets_delete" => files::secrets_delete(st, arg(a, "file")?),
+        "qr_svg" => Ok(json!({"svg": crate::devices::qr_svg(arg(a, "text")?)})),
         "chats_list" => {
             let p = arg(a, "project")?;
             let tree = gw(ctx.up, "projects.tree", json!({})).await?;

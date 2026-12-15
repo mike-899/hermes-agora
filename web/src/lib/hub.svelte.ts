@@ -71,6 +71,7 @@ class Hub {
     this.token = token.trim()
     this.authFailed = false
     writeToken(this.token)
+    try { sessionStorage.setItem('agora-relogin', '1') } catch {} // la web ofrece el setup al volver a entrar
     this.connect()
   }
 
