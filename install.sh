@@ -11,8 +11,6 @@ REF=${HERMES_REF:-main}
 GUM_V=0.16.2
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/hermes-agora.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-# Con `curl | bash` stdin es el script: la TUI lee del teclado.
-[ -t 0 ] || exec </dev/tty
 
 # 1. Archivos del instalador: el clon local si estamos en uno; si no, el tarball de GitHub.
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
@@ -31,4 +29,6 @@ elif curl -fsSL "https://github.com/charmbracelet/gum/releases/download/v$GUM_V/
   GUM=$(find "$WORK" -name gum -type f -perm -u+x | head -1)
 fi
 export GUM SRC WORK
-exec bash "$SRC/installer/tui.sh"
+# Con `curl | bash` stdin es el script: la TUI lee del teclado. Se redirige recién acá; un `exec </dev/tty` arriba
+# hacía que bash leyera el resto del script desde el teclado y se colgara sin mostrar nada.
+if [ -t 0 ]; then exec bash "$SRC/installer/tui.sh"; else exec bash "$SRC/installer/tui.sh" </dev/tty; fi
