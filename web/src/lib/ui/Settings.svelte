@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { trap } from './focus'
   // Configuración: secciones a la izquierda (arriba en pantallas angostas). Todo lo que escribe pasa por métodos `hub.settings.*`
   // del Hub, que valida claves y valores; lo de solo lectura (config.show) y cron/plugins siguen por el gateway.
@@ -60,7 +61,7 @@
       else if (sec === 'about') sections = (await hub.call('config.show', {})).sections ?? []
     } catch (e: any) { error = e.message }
   }
-  $effect(() => { sec; load() })
+  $effect(() => { sec; untrack(load) }) // solo al cambiar de sección: load() lee `me` y no debe re-dispararse
 
   const pair = () => act(async () => { paired = await call('pair', { name: newDevice.trim() }); newDevice = ''; devices = (await call('devices')).devices })
   const revoke = async (d: string) => (await dialog.confirm(`¿Quitar el acceso de «${d}»? Ese dispositivo deja de funcionar.`)) && act(async () => { await call('revoke', { name: d }); devices = (await call('devices')).devices })
@@ -75,7 +76,7 @@
   const cron = (action: string, j: any) => act(async () => { await hub.call('cron.manage', { action: action as any, name: j.job_id }); await load() })
   const toggle = (p: any) => act(async () => { await hub.call('plugins.manage', { action: 'toggle', key: p.key ?? p.name, enable: !p.enabled }); await load() })
   const look_ = (patch: Partial<Appearance>) => { look = { ...look, ...patch }; saveAppearance(look) }
-  const check = () => { if (updater.native) { updater.check(); note = 'Buscando actualizaciones… si hay una, aparece arriba de tu perfil.' } else note = 'En el navegador siempre ves la última versión.' }
+  const check = () => { if (updater.native) { updater.check(); note = 'Buscando actualizaciones… si hay una, aparece arriba de tu nombre, abajo a la izquierda.' } else note = 'En el navegador siempre ves la última versión.' }
   // Reset
   let backup = $state(true), typed = $state('')
   async function reset() {

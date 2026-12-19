@@ -135,6 +135,7 @@ Sin probar: la sincronización entre dos dispositivos con turnos reales; todo es
 ## Pendientes y sin probar
 ### Inicio de sesión y pulido de UI (2026-12-19, sin versionar)
 - Launcher del shell rehecho: bienvenida → servidor → código (con «Volver»), misma estética que la web; con Hub guardado redirige desde el `<head>` (sin parpadeo). Sin menú nativo «Hermes»: se cambia de Hub con «Volver». **Sin probar** en el shell real: que la web del Hub pueda navegar a `tauri://localhost` / `http://tauri.localhost`.
+- Bugs de UI corregidos: Escape en un diálogo ya no cierra Configuración; el chat reintenta si falla `session.resume`; error de turno o de envío no deja el cursor de streaming ni bloquea la sincronía; el hilo no arrastra al final a quien lee arriba; si el envío falla se recupera el borrador; botones de aprobación en español; errores al aceptar variante o terminar el setup avisan; adjuntos no cruzan de chat; Configuración carga una sola vez. Sin probar en la app.
 - Aviso de actualización también sin sesión (launcher y paso del código). **Sin probar** con una versión nueva real.
 - Configuración ya no se aclara con hover en el fondo; arrastrar sidebars no selecciona texto; diálogos con borde; chat de setup listado como «Setup»; setup de Home pregunta por el asistente, no por la carpeta; Discord en las integraciones del setup; crear chat no espera recargar proyectos. Sin probar en la app corriendo.
 

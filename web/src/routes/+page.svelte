@@ -122,14 +122,17 @@
   async function accept() {
     const v = variants[previewing]
     if (!v || !projects.activeId) return
-    await hub.call('hub.theme.set', { project: projects.activeId, tokens: v.tokens, merge: true })
+    try { await hub.call('hub.theme.set', { project: projects.activeId, tokens: v.tokens, merge: true }) }
+    catch (e: any) { return dialog.alert(`No se pudo aplicar la variante: ${e?.message ?? e}`) }
     previewing = -1
     chat?.send(`Acepto la variante "${v.name}".`)
   }
   async function finishSetup() {
     if (!pending || !(await dialog.confirm('¿Terminar el setup? Se habilita el resto de la interfaz.'))) return
-    await hub.call('hub.setup.finish', { project: pending.project })
-    await loadPending()
+    try {
+      await hub.call('hub.setup.finish', { project: pending.project })
+      await loadPending()
+    } catch (e: any) { dialog.alert(`No se pudo terminar el setup: ${e?.message ?? e}`) }
   }
   const swatch = (v: Variant) => ['--bg', '--surface', '--accent', '--fg'].map((k) => v.tokens[k]).filter(Boolean)
 
@@ -162,7 +165,8 @@
     chat?.items.at(-1)
     const last = chat?.items.at(-1)
     if (last && 'html' in last) last.html
-    queueMicrotask(() => thread?.scrollTo({ top: thread.scrollHeight }))
+    // Solo si ya estaba cerca del final: no arrastrar a quien sube a leer.
+    if (thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80) queueMicrotask(() => thread?.scrollTo({ top: thread.scrollHeight }))
   })
 
   // Último proyecto y chat abiertos: sobreviven a F5.
@@ -357,7 +361,8 @@
       )
       return
     }
-    chat.send(compose(draft, atts))
+    const c = chat, t = draft, a = atts
+    c.send(compose(t, a)).then((ok) => { if (ok === false && chat === c && !draft) { draft = t; atts = a } })
     draft = ''
     atts = []
     attError = ''
@@ -392,7 +397,9 @@
     const project = projects.activeId
     if (!project) return void (attError = 'Elegí un proyecto para subir archivos')
     attError = ''
+    const sid = chat?.sid
     for (const f of files) {
+      if (chat?.sid !== sid) break // se cambió de chat a mitad: no mezclar adjuntos entre borradores
       const kind = f.type.startsWith('image/') ? 'img' : 'file'
       atts.push({ n: nextN(atts, kind), kind, name: f.name === 'image.png' ? 'pegado.png' : f.name || 'archivo', path: '', thumb: kind === 'img' ? URL.createObjectURL(f) : undefined })
       const a = atts[atts.length - 1]
@@ -680,7 +687,7 @@
           {#if a.command}<pre>{a.command}</pre>{/if}
           <div class="row">
             {#each a.choices as c}
-              <button class:danger={c === 'deny'} class:primary={c !== 'deny'} onclick={() => chat?.answer(c)}>{c}</button>
+              <button class:danger={c === 'deny'} class:primary={c !== 'deny'} onclick={() => chat?.answer(c)}>{({ once: 'Permitir una vez', session: 'Permitir en esta sesión', always: 'Permitir siempre', deny: 'Rechazar' } as Record<string, string>)[c] ?? c}</button>
             {/each}
           </div>
         </div>
@@ -785,7 +792,7 @@
 
 {#if dialog.msg}
   <div class="dlg-bg" role="presentation">
-    <div class="dlg" role="alertdialog" tabindex="-1" aria-modal="true" use:trap onkeydown={(e) => e.key === 'Escape' && dialog.close(false)}>
+    <div class="dlg" role="alertdialog" tabindex="-1" aria-modal="true" use:trap onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); dialog.close(false) } }}>
       <p>{dialog.msg}</p>
       {#if dialog.input !== null}
         <!-- svelte-ignore a11y_autofocus -->

@@ -107,6 +107,7 @@ export class Chat {
       for (const o of opens) if (o.method === 'clarify' || o.method === 'secret') this.addRequest(String(o.id), o.method, o.params ?? {})
     } catch (e: any) {
       this.error = e.message
+      this.seenEpoch = -1 // reintentar en el próximo sync, no solo al reconectar
     } finally {
       this.loading = false
       this.saveCache()
@@ -210,6 +211,11 @@ export class Chat {
         break
       case 'turn.error':
         this.running = false
+        if (this.cur) this.cur.streaming = false
+        this.cur = null
+        this.mine = false
+        this.reasoning = ''
+        this.status = ''
         this.items.push({ kind: 'note', text: '⚠ ' + (p.message ?? p.error ?? 'error en el turno') })
         break
       case 'reasoning.delta':
@@ -282,6 +288,7 @@ export class Chat {
       return true
     } catch (e: any) {
       this.running = false
+      this.mine = false
       this.items.push({ kind: 'note', text: '⚠ ' + e.message })
       return false
     }
