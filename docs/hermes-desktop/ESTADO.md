@@ -133,6 +133,8 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 Sin probar: la sincronización entre dos dispositivos con turnos reales; todo esto en pantalla con Hub y gateway reales (la credencial de Claude está vencida); `agora reset` contra Hindsight real (export asíncrono y descarga); el escaneo en Android; `agora reset` en NixOS (el módulo no instala el CLI `agora`).
 
 ## Pendientes y sin probar
+### Launcher con Hub caído (sin versionar)
+- Con Hub guardado, el launcher lo prueba (`fetch` no-cors, 5 s) antes de redirigir; si no responde, muestra el paso del servidor con el error en vez de la página de error del webview (que no tenía «Volver»). «Continuar» sigue yendo directo, sin probar. Verificado en navegador; **sin probar** en el shell real (que el webview permita el `fetch` a `http://` desde `tauri://localhost`; si lo bloqueara, siempre mostraría el error y habría que tocar «Continuar»).
 ### AppImage como instalador (v0.2.6)
 - Al abrir el AppImage descargado y entrar al Hub, la web ofrece «¿Instalar Agora en este equipo?» (`install_check` / `install_app` en `shell/src-tauri/src/install.rs`). Instalar copia el AppImage a `~/.local/share/agora/Agora.AppImage`, escribe `~/.local/share/applications/agora.desktop` y el ícono, y reabre la app desde ahí. «Ahora no» no vuelve a preguntar en ese Hub (localStorage). Android no cambia (el APK ya se instala).
 - **Sin probar** en un escritorio real: que aparezca en el menú de cada entorno (GNOME/KDE/Hyprland), la reapertura y que el updater actualice la copia instalada.

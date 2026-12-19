@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Agora</title>
 <script>
-  // Reapertura: si ya hay Hub guardado, ir directo antes de pintar nada (sin parpadeo del launcher).
+  // Reapertura: si ya hay Hub guardado, se prueba antes de ir (si está caído, la página de error del webview no tiene
+  // «Volver»). Mientras tanto no se pinta nada, para que no parpadee el launcher.
+  let hubSaved = null
   try {
     const n = window.HermesNative, s = (n && n.get('agora-hub-url')) || localStorage.getItem('agora-hub-url')
-    if (s && !new URLSearchParams(location.search).has('cambiar')) location.replace(s)
+    if (s && !new URLSearchParams(location.search).has('cambiar')) { hubSaved = s; document.documentElement.style.visibility = 'hidden' }
   } catch {}
 </script>
 <style>
@@ -88,6 +90,14 @@
   const saved = get()
   // ?cambiar: viene de «Volver» en la web o del menú; se salta la bienvenida.
   if (new URLSearchParams(location.search).has('cambiar')) { if (saved) $('url').value = saved.replace(/^https?:\/\//, ''); show(true) }
+  if (hubSaved) {
+    fetch(hubSaved, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(5000) })
+      .then(() => location.replace(hubSaved), () => {
+        $('url').value = hubSaved.replace(/^https?:\/\//, ''); show(true)
+        err(`No pude conectar con ${hubSaved}. Revisá que el servidor esté encendido y reintentá, o cambiá la dirección.`)
+        document.documentElement.style.visibility = ''
+      })
+  }
   $('f').addEventListener('submit', (e) => {
     e.preventDefault()
     try {
