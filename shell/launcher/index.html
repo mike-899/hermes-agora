@@ -74,12 +74,12 @@
   const install = () => {
     say(`Actualizando a ${ver}…`)
     if (upd) return upd.install()
-    tauri.invoke('update_install').then(ready, (e) => { offer(); err(String(e)) })
+    tauri.invoke('update_install').then(ready, (e) => { offer(); $('updt').textContent += ` (falló: ${e})` })
   }
   window.agoraUpdate = (m) => {
     if (m.version) { ver = m.version; offer() }
     if (typeof m.progress === 'number') m.progress >= 100 ? ready() : say(`Actualizando a ${ver}… ${m.progress >= 0 ? m.progress + ' %' : ''}`)
-    if (m.error) { offer(); err(m.error) }
+    if (m.error) { offer(); $('updt').textContent += ` (falló: ${m.error})` }
   }
   if (upd) upd.check()
   else if (tauri && tauri.invoke) tauri.invoke('update_check').then((v) => v && window.agoraUpdate({ version: v })).catch(() => {})
