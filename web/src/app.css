@@ -91,6 +91,7 @@ button.danger { color: var(--danger); }
 .gate form { width: min(340px, 100%); display: grid; gap: 12px; }
 .gate h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .gate p { margin: 0; color: var(--muted); font-size: 13px; }
+.gate .step { font-size: 12px; color: var(--muted); }
 .gate button { justify-content: center; padding: 8px; }
 input, textarea, select:not(.pill) { background: var(--surface); border: var(--border-w) solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
 
@@ -236,6 +237,7 @@ select.pill.model:hover { color: var(--fg); }
 }
 
 /* Setup de proyecto (modal) */
+.modal-bd:hover:not(:disabled), .backdrop:hover:not(:disabled) { background: rgb(0 0 0 / .4); }
 .modal-bd { display: block; position: fixed; inset: 0; z-index: 40; border: 0; border-radius: 0; padding: 0; background: rgb(0 0 0 / .4); }
 .statusbar .warn { color: var(--warn); }
 
@@ -318,7 +320,7 @@ section:hover > .del, .chatrow:hover .del, .del:focus-visible { opacity: .7; }
 
 /* Barras laterales redimensionables y fila de controles del composer */
 @media (min-width: 761px) { .left, .right { position: relative; } }
-.grip { position: absolute; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 5; }
+.grip { user-select: none; touch-action: none; position: absolute; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 5; }
 .grip.l { right: -3px; } .grip.r { left: -3px; }
 .grip:hover { background: var(--accent-soft); }
 @media (max-width: 760px) { .grip { display: none; } }

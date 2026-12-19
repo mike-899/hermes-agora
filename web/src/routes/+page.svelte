@@ -35,9 +35,9 @@
   let botFormOpen = $state(false)
   // Setup: se ofrece (siempre preguntando) la primera vez, si no hay ningún proyecto o al volver a iniciar sesión.
   // Corre en el proyecto Home (~), que se crea si falta; la primera vez es el setup inicial y sigue con el de Home.
-  const INTEGRATIONS = 'Después proponeme conectar cosas útiles, como WhatsApp u otras mensajerías y servicios que Hermes soporte; para cada una explicame qué gano y hacelo solo si digo que sí. Para lo visual usá widgets custom en este chat (widget_save y la vista): por ejemplo, para vincular WhatsApp mostrame el QR en un widget (convertí el código con qr_svg) y pasos claros, nunca solo texto en la terminal.'
-  const FIRST_HELLO = `Hola, es mi primera vez en Agora. Primero hagamos el setup inicial: entrevistame sobre quién soy y cómo querés que sea mi asistente (nombre y personalidad, p. ej. un personaje; guardala en ~/.hermes/SOUL.md) y la estética general. ${INTEGRATIONS} Cuando terminemos eso, seguí vos mismo con el setup de este proyecto Home, que es mi carpeta personal (~): preguntame cómo lo quiero usar y organizar, sin tocar archivos existentes sin preguntar. Empecemos.`
-  const HOME_HELLO = `Hola. Hagamos el setup de mi proyecto Home, que es mi carpeta personal (~): preguntame cómo lo quiero usar y organizar, sin tocar archivos existentes sin preguntar. ${INTEGRATIONS} Empecemos.`
+  const INTEGRATIONS = 'Después proponeme conectar cosas útiles, como WhatsApp, Discord u otras mensajerías y servicios que Hermes soporte; para cada una explicame qué gano y hacelo solo si digo que sí. Para lo visual usá widgets custom en este chat (widget_save y la vista): por ejemplo, para vincular WhatsApp mostrame el QR en un widget (convertí el código con qr_svg) y pasos claros, y para Discord un widget con los pasos (crear la aplicación y el bot, copiar el token, invitarlo al servidor) y un campo para pegar el token, nunca solo texto en la terminal.'
+  const FIRST_HELLO = `Hola, es mi primera vez en Agora. Primero hagamos el setup inicial: entrevistame sobre quién soy y cómo querés que sea mi asistente (nombre y personalidad, p. ej. un personaje; guardala en ~/.hermes/SOUL.md) y la estética general. ${INTEGRATIONS} Empecemos.`
+  const HOME_HELLO = `Hola. Hagamos el setup de mi asistente: entrevistame sobre quién soy y cómo querés que seas (nombre y personalidad; guardala en ~/.hermes/SOUL.md). No me preguntes por la carpeta ni toques archivos. ${INTEGRATIONS} Empecemos.`
   let setupAsked = false
   async function checkHomeSetup() {
     let relogin = false
@@ -49,7 +49,7 @@
     try { sessionStorage.removeItem('agora-relogin') } catch {}
     if (!first && !relogin && projects.list.length) return
     setupAsked = true
-    const q = first ? '¡Bienvenido a Agora! ¿Arrancamos con el setup inicial? Tu asistente te entrevista y prepara tu proyecto Home.' : !projects.list.length ? 'No tenés ningún proyecto. ¿Lanzamos el setup de tu proyecto Home?' : '¿Querés lanzar el setup de tu proyecto Home?'
+    const q = first ? '¡Bienvenido a Agora! ¿Arrancamos con el setup inicial? Tu asistente te entrevista para conocerte y elegir cómo ser.' : !projects.list.length ? 'No tenés ningún proyecto. ¿Configuramos tu asistente?' : '¿Querés volver a configurar tu asistente?'
     if (!(await dialog.confirm(q))) return
     const me: any = await hub.call('hub.settings.get', {}).catch(() => null)
     if (!me?.home) return
@@ -220,6 +220,8 @@
   let leftW = $state(W('hermes-left-w', 252))
   let rightW = $state(W('hermes-right-w', 280))
   function resize(side: 'left' | 'right', e: PointerEvent) {
+    e.preventDefault()
+    document.body.style.userSelect = 'none'
     const x0 = e.clientX, w0 = side === 'left' ? leftW : rightW
     const move = (m: PointerEvent) => {
       const w = Math.min(560, Math.max(180, w0 + (side === 'left' ? m.clientX - x0 : x0 - m.clientX)))
@@ -227,6 +229,7 @@
     }
     const up = () => {
       removeEventListener('pointermove', move)
+      document.body.style.userSelect = ''
       try { localStorage.setItem(side === 'left' ? 'hermes-left-w' : 'hermes-right-w', String(side === 'left' ? leftW : rightW)) } catch {}
     }
     addEventListener('pointermove', move)
@@ -257,7 +260,7 @@
       const name = views.types.find((t) => t.id === v.type)?.name ?? v.type
       return { id: sid, type: v.type, label: `${name} ${(n[v.type] = (n[v.type] ?? 0) + 1)}` }
     })
-    return [...p.sessions.filter((s) => s.id !== mainSid).map((s) => ({ id: s.id, type: views.bySession[s.id]?.type ?? '', label: s.title || s.preview || 'Sin título' })), ...extra]
+    return [...p.sessions.filter((s) => s.id !== mainSid).map((s) => ({ id: s.id, type: views.bySession[s.id]?.type ?? '', label: s.title || (s.preview?.startsWith('[Contexto de la interfaz') ? 'Setup' : s.preview) || 'Sin título' })), ...extra]
   }
 
   const mainSid = $derived(Object.entries(views.bySession).find(([, v]) => v.type === 'principal')?.[0])
@@ -427,8 +430,16 @@
   }
 
   // Cambiar de host: abre la web de otro Hub (acepta también el enlace de emparejamiento con #token=).
-  let otherHub = $state('')
+  let otherHub = $state(location.host)
   let hostErr = $state('')
+  let askHost = $state(false)
+  // «Volver» del paso del token: en el shell, a su pantalla local de servidor; en el navegador, al paso 1 acá mismo.
+  function back() {
+    const g = globalThis as any
+    if (!g.HermesNative && !g.__TAURI_INTERNALS__) { askHost = true; return }
+    const base = /Android|Windows/.test(navigator.userAgent) ? 'http://tauri.localhost' : 'tauri://localhost'
+    location.href = `${base}/index.html?cambiar`
+  }
   function changeHost(e: Event) {
     e.preventDefault()
     try {
@@ -469,21 +480,31 @@
 
 {#if !hub.token || hub.authFailed}
   <main class="gate">
+    {#if !askHost}
     <form onsubmit={login}>
-      <h1>Agora</h1>
-      {#if hub.authFailed}<p class="err" role="alert">El servidor rechazó el acceso de este dispositivo: el código venció o fue revocado. Pedí uno nuevo (Configuración → Dispositivos en otro dispositivo, o <code>agora pair &lt;nombre&gt;</code>) y pegalo o escanealo acá.</p>
-      {:else}<p>Pegá el código de acceso de este dispositivo (se genera con <code>agora pair &lt;nombre&gt;</code> en el servidor).</p>{/if}
-      <input type="password" bind:value={tokenInput} placeholder="código de acceso" autocomplete="off" aria-label="Código de acceso" />
+      <span class="step">Paso 2 de 2 · Código de acceso</span>
+      <h1>Ingresá tu código</h1>
+      {#if hub.authFailed}<p class="err" role="alert">El servidor rechazó este dispositivo: el código venció o fue revocado. Pedí uno nuevo (Configuración → Dispositivos en otro dispositivo, o <code>agora pair &lt;nombre&gt;</code>).</p>
+      {:else}<p>Se genera en el servidor con <code>agora pair &lt;nombre&gt;</code>.</p>{/if}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input type="password" bind:value={tokenInput} placeholder="código de acceso" autocomplete="off" aria-label="Código de acceso" autofocus />
       <button class="primary" disabled={!tokenInput.trim()}>Entrar</button>
       {#if native?.scan}<button type="button" class="ghost" onclick={scan}>Escanear QR de emparejamiento</button>{/if}
       {#if scanErr}<p class="err" role="alert">{scanErr}</p>{/if}
+      <button type="button" class="ghost" onclick={back}>Volver</button>
     </form>
+    {:else}
     <form onsubmit={changeHost}>
-      <p class="muted">¿Otro servidor? Escribí su dirección o pegá el enlace de emparejamiento (volver a emparejar).</p>
-      <input bind:value={otherHub} placeholder="http://100.x.y.z:7001" autocomplete="off" aria-label="Dirección del servidor" />
+      <span class="step">Paso 1 de 2 · Servidor</span>
+      <h1>¿Dónde está tu servidor?</h1>
+      <p>La dirección de tu Agora-Hub, por ejemplo <code>100.x.y.z:7001</code>.</p>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input bind:value={otherHub} placeholder="100.x.y.z:7001" autocomplete="off" aria-label="Dirección del servidor" autofocus />
       {#if hostErr}<p class="err">{hostErr}</p>{/if}
-      <button class="ghost" disabled={!otherHub.trim()}>Cambiar de servidor</button>
+      <button class="primary" disabled={!otherHub.trim()}>Continuar</button>
+      <button type="button" class="ghost" onclick={() => (askHost = false)}>Volver</button>
     </form>
+    {/if}
   </main>
 {:else}
   <div class="app" class:right-open={rightOpen} class:locked={!!pending} style:--left-w="{leftW}px" style:--right-w="{rightW}px">
@@ -790,7 +811,7 @@
   .box .actions :global(.ic), .top :global(.ic) { width: 16px; height: 16px; display: block; }
   .box .actions :global(.send) { width: 30px; height: 30px; }
   .dlg-bg { position: fixed; inset: 0; background: #0008; display: grid; place-items: center; z-index: 100; }
-  .dlg { background: var(--surface, #222); color: inherit; padding: 1rem 1.25rem; border-radius: 10px; max-width: min(28rem, 90vw); }
+  .dlg { background: var(--bg); color: inherit; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); max-width: min(28rem, 90vw); }
   .dlg input { width: 100%; margin: 0 0 .75rem; }
   .dlg div { display: flex; gap: .5rem; justify-content: flex-end; }
 </style>

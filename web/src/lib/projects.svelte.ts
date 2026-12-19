@@ -106,7 +106,7 @@ class Projects {
       cwd_explicit: true,
       ...models.pick
     })
-    await this.load()
+    this.load().catch(() => {}) // de fondo: el chat abre sin esperar la lista
     return r.session_id
   }
 }
