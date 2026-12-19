@@ -128,7 +128,7 @@ EOF
 # Ruta absoluta resuelta como el usuario: con sudo, $HOME pasa a ser /root (Arch, Ubuntu) y no encontraría los archivos.
 DEST=$(R 'printf %s "$HOME"')/.cache/hermes-agora-installer
 R "rm -rf $DEST && mkdir -p $DEST"
-(cd "$SRC" && tar -cz installer plugin_agora deploy) | R "tar -xz -C $DEST"
+(cd "$SRC" && tar -cz installer plugin_agora deploy hindsight) | R "tar -xz -C $DEST"
 R "cat > $DEST/installer/answers.env" < "$WORK/answers.env"
 
 # ---------- 7. instalación con progreso ----------
