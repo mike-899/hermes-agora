@@ -133,6 +133,10 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 Sin probar: la sincronización entre dos dispositivos con turnos reales; todo esto en pantalla con Hub y gateway reales (la credencial de Claude está vencida); `agora reset` contra Hindsight real (export asíncrono y descarga); el escaneo en Android; `agora reset` en NixOS (el módulo no instala el CLI `agora`).
 
 ## Pendientes y sin probar
+### Inicio de sesión y pulido de UI (2026-12-19, sin versionar)
+- Launcher del shell rehecho: bienvenida → servidor → código (con «Volver»), misma estética que la web; con Hub guardado redirige desde el `<head>` (sin parpadeo). Sin menú nativo «Hermes»: se cambia de Hub con «Volver». **Sin probar** en el shell real: que la web del Hub pueda navegar a `tauri://localhost` / `http://tauri.localhost`.
+- Configuración ya no se aclara con hover en el fondo; arrastrar sidebars no selecciona texto; diálogos con borde; chat de setup listado como «Setup»; setup de Home pregunta por el asistente, no por la carpeta; Discord en las integraciones del setup; crear chat no espera recargar proyectos. Sin probar en la app corriendo.
+
 ### QA en Docker y arreglos (2026-12-10, sin versionar)
 - Reporte, notas y estado de cada arreglo en [`QA.md`](QA.md). Instalador probado de punta a punta en Arch (Docker) con haiku, incluida la reinstalación encima. Re-prueba sobre v0.2.0-rc2 publicada: la mayoría de los arreglos verificados; quedan C2, `revision_conflict`, foco del Texto del editor, `prompt()` en Home/pizarra y menores (ver `QA.md`). Sin probar: memoria entre personas, bots, widgets, commons.
 
