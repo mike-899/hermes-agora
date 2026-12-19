@@ -133,6 +133,9 @@ Código nuevo desde cero (el prototipo `spike/` ya se eliminó; sigue en el hist
 Sin probar: la sincronización entre dos dispositivos con turnos reales; todo esto en pantalla con Hub y gateway reales (la credencial de Claude está vencida); `agora reset` contra Hindsight real (export asíncrono y descarga); el escaneo en Android; `agora reset` en NixOS (el módulo no instala el CLI `agora`).
 
 ## Pendientes y sin probar
+### AppImage como instalador (v0.2.6)
+- Al abrir el AppImage descargado y entrar al Hub, la web ofrece «¿Instalar Agora en este equipo?» (`install_check` / `install_app` en `shell/src-tauri/src/install.rs`). Instalar copia el AppImage a `~/.local/share/agora/Agora.AppImage`, escribe `~/.local/share/applications/agora.desktop` y el ícono, y reabre la app desde ahí. «Ahora no» no vuelve a preguntar en ese Hub (localStorage). Android no cambia (el APK ya se instala).
+- **Sin probar** en un escritorio real: que aparezca en el menú de cada entorno (GNOME/KDE/Hyprland), la reapertura y que el updater actualice la copia instalada.
 ### Inicio de sesión y pulido de UI (2026-12-19, sin versionar)
 - Launcher del shell rehecho: bienvenida → servidor → código (con «Volver»), misma estética que la web; con Hub guardado redirige desde el `<head>` (sin parpadeo). Sin menú nativo «Hermes»: se cambia de Hub con «Volver». **Sin probar** en el shell real: que la web del Hub pueda navegar a `tauri://localhost` / `http://tauri.localhost`.
 - Bugs de UI corregidos: Escape en un diálogo ya no cierra Configuración; el chat reintenta si falla `session.resume`; error de turno o de envío no deja el cursor de streaming ni bloquea la sincronía; el hilo no arrastra al final a quien lee arriba; si el envío falla se recupera el borrador; botones de aprobación en español; errores al aceptar variante o terminar el setup avisan; adjuntos no cruzan de chat; Configuración carga una sola vez. Sin probar en la app.

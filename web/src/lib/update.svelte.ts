@@ -8,6 +8,7 @@ class Updater {
   version = $state('')
   progress = $state(-2) // -2 sin empezar, -1 descargando sin tamaño, 0-100
   error = $state('')
+  installable = $state(false) // escritorio: corre desde un AppImage sin instalar
   readonly native = !!(tauri?.invoke || android)
   get ready() { return this.progress >= 100 }
 
@@ -19,6 +20,8 @@ class Updater {
       if (m.error) { this.error = m.error; this.progress = -2 }
     }
     this.check()
+    if (!android && localStorage.getItem('agora-install-no') !== '1')
+      tauri?.invoke?.('install_check').then((v) => (this.installable = !!v)).catch(() => {})
     setInterval(() => this.progress === -2 && this.check(), 60 * 60 * 1000) // no solo al abrir
   }
 
@@ -38,6 +41,17 @@ class Updater {
       this.error = String(e?.message ?? e)
       this.progress = -2
     }
+  }
+
+  // Copia el AppImage a ~/.local/share/agora, lo agrega al menú de aplicaciones y reabre la app desde ahí.
+  async installApp() {
+    this.error = ''
+    try { await tauri!.invoke!('install_app') } catch (e: any) { this.error = String(e?.message ?? e) }
+  }
+
+  skipInstall() {
+    localStorage.setItem('agora-install-no', '1')
+    this.installable = false
   }
 
   restart() {

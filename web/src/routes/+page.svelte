@@ -480,6 +480,14 @@
 </script>
 
 {#snippet update()}
+{#if updater.installable}
+  <div class="update" role="status">
+    <span class="grow">¿Instalar Agora en este equipo? Queda en tu menú de aplicaciones.</span>
+    <button class="btn" onclick={() => updater.installApp()}>Instalar</button>
+    <button class="btn" onclick={() => updater.skipInstall()}>Ahora no</button>
+    {#if updater.error && !updater.version}<small class="err">{updater.error}</small>{/if}
+  </div>
+{/if}
 {#if updater.version}
   <div class="update" role="status">
     {#if updater.ready}
