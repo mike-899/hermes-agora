@@ -125,7 +125,8 @@ DEVICE=$(printf %q "$DEVICE")
 REPO=${HERMES_REPO:-mike-899/hermes-agora}
 HERMES_RELEASE=$(printf %q "${HERMES_RELEASE:-latest}")
 EOF
-DEST='$HOME/.cache/hermes-agora-installer'
+# Ruta absoluta resuelta como el usuario: con sudo, $HOME pasa a ser /root (Arch, Ubuntu) y no encontraría los archivos.
+DEST=$(R 'printf %s "$HOME"')/.cache/hermes-agora-installer
 R "rm -rf $DEST && mkdir -p $DEST"
 (cd "$SRC" && tar -cz installer plugin_agora deploy) | R "tar -xz -C $DEST"
 R "cat > $DEST/installer/answers.env" < "$WORK/answers.env"
