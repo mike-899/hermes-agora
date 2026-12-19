@@ -4,49 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Agora</title>
+<script>
+  // Reapertura: si ya hay Hub guardado, ir directo antes de pintar nada (sin parpadeo del launcher).
+  try {
+    const n = window.HermesNative, s = (n && n.get('agora-hub-url')) || localStorage.getItem('agora-hub-url')
+    if (s && !new URLSearchParams(location.search).has('cambiar')) location.replace(s)
+  } catch {}
+</script>
 <style>
-  :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a22; --muted: #6b6b78; --line: #d8d8e0; --accent: #d89b04; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #14141a; --fg: #ececf2; --muted: #9a9aa8; --line: #2e2e3a; } }
-  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 16px system-ui, sans-serif; }
-  form { width: min(420px, calc(100% - 32px)); display: grid; gap: 12px; }
-  h1 { margin: 0; }
-  p { margin: 0; color: var(--muted); }
-  input, button { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; }
-  button { background: var(--accent); border-color: var(--accent); color: #1a1a22; font-weight: 600; cursor: pointer; }
-  .err { color: #c62828; }
+  /* Misma paleta y medidas que la pantalla de acceso de la web (web/src/app.css, .gate). */
+  :root { color-scheme: light dark; --bg: #f9f9f8; --surface-2: #e9e9e7; --fg: #1a1a1a; --muted: #6f6f6c; --line: rgb(0 0 0 / .09); --accent: #1a1a1a; --accent-fg: #fff; --danger: #c4402f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1f1f1f; --surface-2: #2a2a2a; --fg: #e8e8e8; --muted: #9b9b9b; --line: rgb(255 255 255 / .08); --accent: #ececec; --accent-fg: #1a1a1a; --danger: #e5786a; } }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Inter, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  section { width: min(340px, 100%); display: grid; gap: 12px; }
+  section[hidden] { display: none; }
+  .step { font-size: 12px; color: var(--muted); }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  .hello h1 { font-size: 26px; }
+  p { margin: 0; color: var(--muted); font-size: 13px; }
+  input, button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; }
+  button { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 500; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+  .err { color: var(--danger); min-height: 0; }
+  .err:empty { display: none; }
 </style>
 </head>
 <body>
-<form id="f">
-  <h1>Agora</h1>
-  <p>Dirección del Hub (o el enlace de emparejamiento que muestra <code>hub pair</code>).</p>
-  <input id="url" type="url" placeholder="http://100.x.y.z:7001" required autocomplete="off" autofocus>
-  <p class="err" id="err"></p>
-  <button>Conectar</button>
-  <button type="button" id="scan" hidden>Escanear QR de emparejamiento</button>
+<section id="hello" class="hello">
+  <h1>Bienvenido a Agora</h1>
+  <p>Tu asistente, tus proyectos y tu memoria, en todos tus dispositivos. Para empezar, conectá esta app a tu servidor.</p>
+  <button id="start">Empezar</button>
+</section>
+<form id="f" hidden>
+  <section>
+    <span class="step">Paso 1 de 2 · Servidor</span>
+    <h1>¿Dónde está tu servidor?</h1>
+    <p>La dirección de tu Agora-Hub, por ejemplo <code>100.x.y.z:7001</code>.</p>
+    <input id="url" placeholder="100.x.y.z:7001" required autocomplete="off" aria-label="Dirección del servidor">
+    <p class="err" id="err" role="alert"></p>
+    <button>Continuar</button>
+    <button type="button" class="ghost" id="scan" hidden>Escanear QR de emparejamiento</button>
+    <button type="button" class="ghost" id="back">Volver</button>
+  </section>
 </form>
 <script>
   // La interfaz es la misma que la del navegador: este shell solo recuerda la dirección del Hub y navega a ella.
   const KEY = 'agora-hub-url'
-  // Android: HermesNative (SharedPreferences + escáner de QR). Escritorio: solo localStorage y pegar el enlace.
+  // Android: HermesNative (SharedPreferences + escáner de QR). Escritorio: solo localStorage.
   const nat = window.HermesNative
+  const $ = (id) => document.getElementById(id)
   const get = () => { try { return (nat && nat.get(KEY)) || localStorage.getItem(KEY) } catch { return null } }
-  const err = (m) => (document.getElementById('err').textContent = m)
+  const err = (m) => ($('err').textContent = m)
   const go = (u) => { try { const o = new URL(u).origin; localStorage.setItem(KEY, o); nat && nat.set(KEY, o) } catch {} ; location.href = u }
-  // El QR de `hub pair` es http://host:puerto/#token=…; la web del Hub toma el token del fragmento.
-  window.onScan = (u) => { try { if (!/^https?:$/.test(new URL(u).protocol)) throw 0; go(u) } catch { err('El QR no es un enlace de Hub') } }
-  if (nat && nat.scan) { const b = document.getElementById('scan'); b.hidden = false; b.onclick = () => nat.scan() }
-  const forced = new URLSearchParams(location.search).has('cambiar')
+  const show = (server) => { $('hello').hidden = server; $('f').hidden = !server; if (server) $('url').focus() }
+  // El QR de `agora pair` es http://host:puerto/#token=…; la web del Hub toma el token del fragmento.
+  window.onScan = (u) => { try { if (!/^https?:$/.test(new URL(u).protocol)) throw 0; go(u) } catch { err('El QR no es un enlace de Agora') } }
+  if (nat && nat.scan) { $('scan').hidden = false; $('scan').onclick = () => nat.scan() }
+  $('start').onclick = () => show(true)
+  $('back').onclick = () => show(false)
   const saved = get()
-  if (saved && !forced) location.replace(saved)
-  else if (saved) document.getElementById('url').value = saved
-  document.getElementById('f').addEventListener('submit', (e) => {
+  // ?cambiar: viene de «Volver» en la web o del menú; se salta la bienvenida.
+  if (new URLSearchParams(location.search).has('cambiar')) { if (saved) $('url').value = saved.replace(/^https?:\/\//, ''); show(true) }
+  $('f').addEventListener('submit', (e) => {
     e.preventDefault()
     try {
-      const u = new URL(document.getElementById('url').value.trim())
-      if (!/^https?:$/.test(u.protocol)) throw new Error()
+      const raw = $('url').value.trim()
+      const u = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`)
       go(u.href)
-    } catch { err('Dirección inválida: usá http://host:puerto o https://…') }
+    } catch { err('Dirección inválida: usá host:puerto o http(s)://…') }
   })
 </script>
 </body>
