@@ -472,6 +472,24 @@
   }
 </script>
 
+{#snippet update()}
+{#if updater.version}
+  <div class="update" role="status">
+    {#if updater.ready}
+      <span class="grow">Agora {updater.version} instalada</span>
+      <button class="btn" onclick={() => updater.restart()}>Reiniciar</button>
+    {:else if updater.progress > -2}
+      <span class="grow">Actualizando a {updater.version}…{updater.progress >= 0 ? ` ${updater.progress} %` : ''}</span>
+      <progress max="100" value={updater.progress >= 0 ? updater.progress : undefined}></progress>
+    {:else}
+      <span class="grow">Hay una versión nueva: {updater.version}</span>
+      <button class="btn" onclick={() => updater.install()}>Actualizar</button>
+    {/if}
+    {#if updater.error}<small class="err">{updater.error}</small>{/if}
+  </div>
+{/if}
+{/snippet}
+
 {#snippet icon(d: string)}
   <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 {/snippet}
@@ -480,6 +498,7 @@
 
 {#if !hub.token || hub.authFailed}
   <main class="gate">
+    {@render update()}
     {#if !askHost}
     <form onsubmit={login}>
       <span class="step">Paso 2 de 2 · Código de acceso</span>
@@ -555,21 +574,7 @@
           </section>
         {/each}
       </nav>
-      {#if updater.version}
-        <div class="update" role="status">
-          {#if updater.ready}
-            <span class="grow">Agora {updater.version} instalada</span>
-            <button class="btn" onclick={() => updater.restart()}>Reiniciar</button>
-          {:else if updater.progress > -2}
-            <span class="grow">Actualizando a {updater.version}…{updater.progress >= 0 ? ` ${updater.progress} %` : ''}</span>
-            <progress max="100" value={updater.progress >= 0 ? updater.progress : undefined}></progress>
-          {:else}
-            <span class="grow">Hay una versión nueva: {updater.version}</span>
-            <button class="btn" onclick={() => updater.install()}>Actualizar</button>
-          {/if}
-          {#if updater.error}<small class="err">{updater.error}</small>{/if}
-        </div>
-      {/if}
+      {@render update()}
       <footer class="profile">
         {#if profileOpen}
           <div class="menu" role="menu">

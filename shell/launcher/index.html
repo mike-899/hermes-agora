@@ -27,9 +27,14 @@
   button.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
   .err { color: var(--danger); min-height: 0; }
   .err:empty { display: none; }
+  #upd { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 32px)); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; font-size: 12px; border-radius: 6px; background: rgb(127 127 127 / .12); }
+  #upd[hidden] { display: none; }
+  #upd span { flex: 1; }
+  #upd button { padding: 4px 10px; }
 </style>
 </head>
 <body>
+<div id="upd" role="status" hidden><span id="updt"></span><button id="updb" hidden></button></div>
 <section id="hello" class="hello">
   <h1>Bienvenido a Agora</h1>
   <p>Tu asistente, tus proyectos y tu memoria, en todos tus dispositivos. Para empezar, conectá esta app a tu servidor.</p>
@@ -60,6 +65,24 @@
   // El QR de `agora pair` es http://host:puerto/#token=…; la web del Hub toma el token del fragmento.
   window.onScan = (u) => { try { if (!/^https?:$/.test(new URL(u).protocol)) throw 0; go(u) } catch { err('El QR no es un enlace de Agora') } }
   if (nat && nat.scan) { $('scan').hidden = false; $('scan').onclick = () => nat.scan() }
+  // Actualización de la app, igual que en la web (web/src/lib/update.svelte.ts), aunque no haya servidor todavía.
+  const tauri = window.__TAURI_INTERNALS__, upd = window.HermesUpdater
+  let ver = ''
+  const say = (t, btn, fn) => { $('upd').hidden = false; $('updt').textContent = t; $('updb').hidden = !btn; $('updb').textContent = btn || ''; $('updb').onclick = fn }
+  const offer = () => say(`Hay una versión nueva: ${ver}`, 'Actualizar', install)
+  const ready = () => say(`Agora ${ver} instalada`, 'Reiniciar', () => (upd ? upd.apply() : tauri.invoke('update_restart')))
+  const install = () => {
+    say(`Actualizando a ${ver}…`)
+    if (upd) return upd.install()
+    tauri.invoke('update_install').then(ready, (e) => { offer(); err(String(e)) })
+  }
+  window.agoraUpdate = (m) => {
+    if (m.version) { ver = m.version; offer() }
+    if (typeof m.progress === 'number') m.progress >= 100 ? ready() : say(`Actualizando a ${ver}… ${m.progress >= 0 ? m.progress + ' %' : ''}`)
+    if (m.error) { offer(); err(m.error) }
+  }
+  if (upd) upd.check()
+  else if (tauri && tauri.invoke) tauri.invoke('update_check').then((v) => v && window.agoraUpdate({ version: v })).catch(() => {})
   $('start').onclick = () => show(true)
   $('back').onclick = () => show(false)
   const saved = get()

@@ -92,6 +92,7 @@ button.danger { color: var(--danger); }
 .gate h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .gate p { margin: 0; color: var(--muted); font-size: 13px; }
 .gate .step { font-size: 12px; color: var(--muted); }
+.gate .update { position: fixed; top: var(--space); left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 32px)); margin: 0; box-sizing: border-box; }
 .gate button { justify-content: center; padding: 8px; }
 input, textarea, select:not(.pill) { background: var(--surface); border: var(--border-w) solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
 
@@ -119,7 +120,7 @@ section.active .project .ic { transform: rotate(90deg); }
 .chat.new .ic { width: 14px; }
 .chat.current { background: var(--surface-2); color: var(--fg); }
 .left footer.profile { position: relative; }
-.left .update { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 8px 4px; padding: 8px; font-size: .85em; background: var(--accent-soft); border-radius: var(--radius-sm); }
+.update { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 8px 4px; padding: 8px; font-size: .85em; background: var(--accent-soft); border-radius: var(--radius-sm); }
 .left .update progress { width: 100%; accent-color: var(--accent); }
 .left .update .err { width: 100%; color: var(--danger); }
 .profile .me { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px; background: none; border: 0; color: inherit; text-align: left; border-radius: var(--radius-sm); cursor: pointer; }
