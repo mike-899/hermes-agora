@@ -184,14 +184,17 @@ inst_hub() {
 personas() {
   # Grupo y carpeta comunes para la cola de memoria de proyecto (setgid: los archivos heredan el grupo).
   getent group hermes-mem >/dev/null || groupadd hermes-mem
-  install -d -m 2770 -g hermes-mem "$SHARED"
+  install -d -m 2770 -g hermes-mem "$SHARED" "$SHARED/whatsapp"   # spool de WhatsApp: <persona>/in y out
   local p src
   src=$(home_of "$HOST_USER")/.claude/.credentials.json
   rm -rf "$OPT/plugin"; cp -r "$HERE/../plugin_agora" "$OPT/plugin"; rm -rf "$OPT/plugin/tests" "$OPT/plugin/scripts"
+  rm -rf "$OPT/whatsapp"; cp -r "$HERE/../plugin_agora/whatsapp" "$OPT/whatsapp"; chmod -R a+rX "$OPT/whatsapp"   # se aplica al adaptador de Hermes aquí abajo
+  [ -f "$OPT/hermes-agent/plugins/platforms/whatsapp/adapter.py" ] && { sh "$OPT/whatsapp/apply.sh" "$OPT/hermes-agent/plugins/platforms/whatsapp" || echo "aviso: no pude parchar el adaptador de WhatsApp"; }   # como root: el checkout de Hermes es de solo lectura
   cp "$HERE/persona.sh" "$OPT/persona.sh"; install -m 755 "$HERE/hs-key.sh" "$OPT/hs-key.sh"; chmod -R a+rX "$OPT/plugin" "$OPT/persona.sh"
   for p in $(all_personas); do
     id "$p" >/dev/null 2>&1 || { useradd -m -s /bin/bash "$p"; chmod 700 "$(home_of "$p")"; }
     usermod -aG hermes-mem "$p"
+    install -d -o "$p" -g hermes-mem -m 2770 "$SHARED/whatsapp/$p" "$SHARED/whatsapp/$p/in" "$SHARED/whatsapp/$p/out"
     if [ "$p" != "$HOST_USER" ] && [ "$SHARE_CLAUDE" = 1 ] && [ -f "$src" ]; then
       install -d -o "$p" -g "$p" -m 700 "$(home_of "$p")/.claude"
       install -o "$p" -g "$p" -m 600 "$src" "$(home_of "$p")/.claude/.credentials.json"
@@ -222,12 +225,15 @@ verify() {
 # No vuelve a correr persona.sh para no pisar el modelo ni la config que cada persona cambió.
 update_personas() {
   rm -rf "$OPT/plugin"; cp -r "$HERE/../plugin_agora" "$OPT/plugin"; rm -rf "$OPT/plugin/tests" "$OPT/plugin/scripts"
+  rm -rf "$OPT/whatsapp"; cp -r "$HERE/../plugin_agora/whatsapp" "$OPT/whatsapp"; chmod -R a+rX "$OPT/whatsapp"   # se aplica al adaptador de Hermes aquí abajo
+  [ -f "$OPT/hermes-agent/plugins/platforms/whatsapp/adapter.py" ] && { sh "$OPT/whatsapp/apply.sh" "$OPT/hermes-agent/plugins/platforms/whatsapp" || echo "aviso: no pude parchar el adaptador de WhatsApp"; }   # como root: el checkout de Hermes es de solo lectura
   cp "$HERE/persona.sh" "$OPT/persona.sh"; install -m 755 "$HERE/hs-key.sh" "$OPT/hs-key.sh"; chmod -R a+rX "$OPT/plugin" "$OPT/persona.sh"
   local env p h port
   for env in /home/*/.config/agora-hub/*.env; do
     [ -f "$env" ] || continue
     h=${env%/.config/agora-hub/*}; p=$(stat -c %U "$h"); port=$(basename "$env" .env)
     echo "— $p (puerto $port)"
+    install -d -m 2770 -g hermes-mem "$SHARED/whatsapp"; install -d -o "$p" -g hermes-mem -m 2770 "$SHARED/whatsapp/$p" "$SHARED/whatsapp/$p/in" "$SHARED/whatsapp/$p/out"
     bash "$OPT/hs-key.sh" "$p" "$HOST_USER"
     # La persona y cada bot (perfil) tienen su copia del plugin: se renuevan todas.
     as "$p" bash -c 'for d in ~/.hermes ~/.hermes/profiles/*; do [ -d "$d/plugins/agora" ] || continue; rm -rf "$d/plugins/agora" && cp -r /opt/hermes-agora/plugin "$d/plugins/agora"; done'

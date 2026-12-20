@@ -8,8 +8,10 @@ mod devices;
 mod files;
 mod mcp;
 mod settings;
+mod spool;
 mod views;
 mod wb;
+mod whatsapp;
 mod workspaces;
 mod ui;
 mod upstream;
@@ -93,6 +95,9 @@ async fn serve(state: PathBuf) -> Result<()> {
     files::secrets_sweep(&state);
     let up = Arc::new(Upstream::default());
     tokio::spawn(up.clone().run(hermes, String::new()));
+    if let Some(d) = spool::dir() {
+        tokio::spawn(spool::run(up.clone(), d));
+    }
 
     let files = ServeDir::new(&web).not_found_service(ServeFile::new(format!("{web}/index.html")));
     // Actualizaciones del shell (latest.json de escritorio, android.json + APK): archivos estáticos, públicos y firmados.
@@ -196,7 +201,7 @@ fn handle(app: &App, cid: u64, device: &str, text: &str) -> Option<String> {
             }
             return Some(reply(r));
         }
-        if matches!(m, "chat.create" | "main.ensure" | "mcp.call" | "bot.list" | "bot.create" | "bot.chat" | "session.delete") || m.starts_with("settings.") {
+        if matches!(m, "chat.create" | "main.ensure" | "mcp.call" | "bot.list" | "bot.create" | "bot.chat" | "session.delete" | "whatsapp.list" | "whatsapp.assign" | "whatsapp.unassign") || m.starts_with("settings.") {
             // Necesitan al gateway: se responden aparte para no frenar el resto de los frames.
             let device = device.to_string();
             let (app, p, kind) = (app.clone(), v.get("params").cloned().unwrap_or(Value::Null), m.to_string());
@@ -209,6 +214,7 @@ fn handle(app: &App, cid: u64, device: &str, text: &str) -> Option<String> {
                     "bot.create" => bots::create(&app.up, &p).await,
                     "bot.chat" => bots::chat(&app.up, &p).await,
                     "session.delete" => session_delete(&p).await,
+                    k if k.starts_with("whatsapp.") => settings::whatsapp(&app.up, k, &p).await,
                     k if k.starts_with("settings.") => settings::dispatch(&app.state, k, &p, &device).await,
                     _ => chat_create(&app, &p).await,
                 };

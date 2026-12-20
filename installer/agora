@@ -2,7 +2,7 @@
 # Agora-CLI: administra hermes-agora como la persona que lo corre (cada persona tiene su Agora-Hub).
 # Lo instala installer/run.sh en /usr/local/bin/agora.
 set -euo pipefail
-VERSION=0.2.6   # la sube scripts/release.sh
+VERSION=0.3.0-rc1   # la sube scripts/release.sh
 HINDSIGHT=http://127.0.0.1:8888
 
 usage() {
@@ -122,6 +122,7 @@ user_add() {
   model=$(as_user "$h" hermes config show 2>/dev/null | sed -n 's/^ *default: *//p' | head -1); model=${AGORA_MODEL:-${model:-claude-sonnet-5-5}}
   useradd -m -s /bin/bash "$p"; chmod 700 "$(getent passwd "$p" | cut -d: -f6)"
   usermod -aG hermes-mem "$p"
+  install -d -o "$p" -g hermes-mem -m 2770 /srv/hermes-shared/whatsapp/"$p" /srv/hermes-shared/whatsapp/"$p"/in /srv/hermes-shared/whatsapp/"$p"/out
   loginctl enable-linger "$p"
   for _ in $(seq 30); do [ -S "/run/user/$(id -u "$p")/bus" ] && break; sleep 1; done
   [ -f "$hhome/.claude/.credentials.json" ] && { install -d -o "$p" -g "$p" -m 700 "/home/$p/.claude"
@@ -144,6 +145,7 @@ user_remove() {
   loginctl terminate-user "$p" 2>/dev/null || true
   loginctl disable-linger "$p" 2>/dev/null || true
   userdel -r "$p"
+  rm -rf /srv/hermes-shared/whatsapp/"$p"
   [ -f /etc/agora/hindsight-keys ] && sed -i "/^$p /d" /etc/agora/hindsight-keys   # su clave de Hindsight deja de valer
   echo "Usuario $p borrado."
 }

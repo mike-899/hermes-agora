@@ -25,4 +25,5 @@ Notas:
 - `EnvironmentFile` no expande `%h` ni `$HOME`: escribí rutas absolutas en el `.env` .
 - Emparejar un dispositivo: `HUB_STATE=... HUB_ADDR=... hub pair celular` (usa las mismas variables que la instancia) e imprime token y QR.
 - Revocar: `hub revoke celular`; las conexiones abiertas de ese dispositivo se cierran en unos segundos.
+- WhatsApp: el instalador copia `plugin_agora/whatsapp/` a `/opt/hermes-agora/whatsapp` (y corre `apply.sh` sobre el Hermes de `/opt/hermes-agora`) y crea el spool `/srv/hermes-shared/whatsapp/<persona>/{in,out}`.
 - Logs: `journalctl --user -u hub@7001 -f`.

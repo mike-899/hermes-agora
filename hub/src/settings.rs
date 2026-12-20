@@ -124,6 +124,18 @@ fn project_arg(p: &Value) -> Result<&str> {
     if valid_id(s) { Ok(s) } else { bail!("proyecto inválido") }
 }
 
+/// WhatsApp: solo el anfitrión. La identidad es el usuario Unix de este Hub, nunca un parámetro del cliente.
+pub async fn whatsapp(up: &std::sync::Arc<crate::upstream::Upstream>, m: &str, p: &Value) -> Result<Value> {
+    if !is_host() { bail!("solo el anfitrión puede configurar WhatsApp"); }
+    let dir = home().join("agora_whatsapp");
+    match m {
+        "whatsapp.list" => Ok(crate::whatsapp::list(&dir)),
+        "whatsapp.assign" => crate::whatsapp::assign(up, &dir, &std::env::var("USER").unwrap_or_default(), p).await,
+        "whatsapp.unassign" => crate::whatsapp::unassign(&dir, p).await,
+        _ => bail!("método desconocido: {m}"),
+    }
+}
+
 pub async fn dispatch(state: &Path, m: &str, p: &Value, device: &str) -> Result<Value> {
     match m {
         "settings.get" => Ok(get(state, device)),

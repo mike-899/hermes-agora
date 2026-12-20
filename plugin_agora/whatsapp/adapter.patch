@@ -1,0 +1,102 @@
+--- a/plugins/platforms/whatsapp/adapter.py
++++ b/plugins/platforms/whatsapp/adapter.py
+@@ -749,6 +749,7 @@
+         # Default headers: every send/edit/media/typing/read/poll call is authenticated without per-call-site changes.
+         self._http_session = aiohttp.ClientSession(headers=_bridge_auth_headers(self._bridge_token))
+         self._poll_task = asyncio.create_task(self._poll_messages())
++        self._agora_spool_start()
+ 
+     def _bridge_package_hash(self) -> str:
+         return _file_content_hash(Path(self._bridge_script).parent / "package.json")
+@@ -1165,6 +1166,7 @@
+         if self._bridge_process or not getattr(self, "_runtime_status_platform_key", ""):
+             _unlink_quietly(self._session_path / "bridge.pid")
+         await cancel_task(self._poll_task)
++        await cancel_task(getattr(self, "_agora_spool_task", None))
+         if self._http_session and not self._http_session.closed:
+             await self._http_session.close()
+         self._poll_task = self._http_session = self._bridge_process = None
+@@ -1187,8 +1189,54 @@
+         except Exception as e:
+             return SendResult(success=False, error=str(e))
+ 
+-    @_needs_bridge
++    # Agora: un chat asignado desde el menú pasa las políticas de acceso de WhatsApp.
++    def _is_group_allowed(self, chat_id: str, sender_id: str = "") -> bool:
++        from . import agora_gate
++        return bool(agora_gate.route(chat_id)) or super()._is_group_allowed(chat_id, sender_id)
++
++    def _is_dm_allowed(self, sender_id: str) -> bool:
++        from . import agora_gate
++        return bool(agora_gate.route(sender_id)) or super()._is_dm_allowed(sender_id)
++
++    def _is_dm_intake_allowed(self, sender_id: str) -> bool:
++        from . import agora_gate
++        return bool(agora_gate.route(sender_id)) or super()._is_dm_intake_allowed(sender_id)
++
++    def _agora_spool_start(self) -> None:
++        t = getattr(self, "_agora_spool_task", None)
++        if t is None or t.done():
++            self._agora_spool_task = asyncio.create_task(self._agora_spool_loop())
++
++    async def _agora_spool_loop(self) -> None:
++        """Agora: cada 2 s manda las respuestas que dejaron los Hubs de otras personas."""
++        from . import agora_gate
++        while True:
++            try:
++                for f, o in await asyncio.to_thread(agora_gate.spool_out_pending):
++                    res = await self.send(o["chat_id"], o["text"], o.get("reply_to"))
++                    if res.success:
++                        f.unlink(missing_ok=True)
++            except asyncio.CancelledError:
++                raise
++            except Exception:
++                logger.exception("Agora: spool de WhatsApp")
++            await asyncio.sleep(2)
++
+     async def send(self, chat_id: str, content: str, reply_to: Optional[str] = None, metadata: Optional[dict[str, Any]] = None) -> SendResult:
++        """Agora: `[[reply:ID]] texto` manda cada tramo citando ese mensaje."""
++        from . import agora_gate
++        parts = agora_gate.split_replies(content or "")
++        if len(parts) == 1 and parts[0][0] is None:
++            return await self._send_one(chat_id, content, reply_to, metadata)
++        res = SendResult(success=True, message_id=None)
++        for rid, text in parts:
++            res = await self._send_one(chat_id, text, rid or reply_to, metadata)
++            if not res.success:
++                break
++        return res
++
++    @_needs_bridge
++    async def _send_one(self, chat_id: str, content: str, reply_to: Optional[str] = None, metadata: Optional[dict[str, Any]] = None) -> SendResult:
+         """Format markdown for WhatsApp, chunk preserving code blocks, send sequentially."""
+         if not content or not content.strip():
+             return SendResult(success=True, message_id=None)
+@@ -1487,7 +1535,15 @@
+         """Build a MessageEvent from bridge message data, downloading images to cache."""
+         try:
+             clips: list[str] = []
++            from . import agora_gate as _ag  # Agora: solo se atienden los chats que el anfitrión asignó
++            chat = str(data.get("chatId") or "")
++            if not data.get("fromMe") and not _ag.route(chat):
++                if _ag.note_pending(data) and (not data.get("isGroup") or self._message_mentions_bot(data)):
++                    asyncio.create_task(self.send(chat, _ag.NOTICE))
++                return None
+             if not self._should_process_message(data) and not (clips := await self._spoken_mention_clips(data)):
++                if data.get("isGroup"):
++                    _ag.remember(data)  # contexto para cuando lo mencionen
+                 return None
+             msg_type = self._classify_bridge_message(data)
+             source = self.build_source(chat_id=data.get("chatId", ""), chat_name=data.get("chatName"), chat_type="group" if data.get("isGroup", False) else "dm",
+@@ -1498,6 +1554,11 @@
+             body = data.get("body", "")
+             if data.get("isGroup"):
+                 body = self._clean_bot_mention_text(body, data)
++                body = _ag.take_context(chat, str(data.get("messageId") or "")) + body
++            if (person := _ag.forward(chat)):  # Agora: el bot de esa persona vive en otro usuario Unix; va por spool
++                _ag.spool_in(person, data, body)
++                self._agora_spool_start()
++                return None
+             if msg_type == MessageType.VOICE and cached_urls and str(body).strip().lower() == "[ptt received]":
+                 body = ""  # Bridge placeholder for captionless voice notes; the audio is the payload.
+             # Quoted message stays in structured fields only — GatewayRunner renders the "[Replying to: ...]" pointer.

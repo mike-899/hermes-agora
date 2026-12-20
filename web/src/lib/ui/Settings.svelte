@@ -11,7 +11,7 @@
 
   let { onclose }: { onclose: () => void } = $props()
   const RELEASES = 'https://github.com/mike-899/hermes-agora/releases'
-  type Sec = 'assistant' | 'behavior' | 'memory' | 'devices' | 'projects' | 'users' | 'cron' | 'plugins' | 'appearance' | 'reset' | 'about'
+  type Sec = 'assistant' | 'behavior' | 'memory' | 'devices' | 'projects' | 'users' | 'whatsapp' | 'cron' | 'plugins' | 'appearance' | 'reset' | 'about'
   let sec = $state<Sec>('assistant')
   let me = $state<any>(null)
   let error = $state('')
@@ -38,12 +38,14 @@
   let projs = $state<any[]>([]), members = $state<Record<string, string[]>>({}), addTo = $state<Record<string, string>>({})
   // Usuarios (anfitrión)
   let users = $state<string[]>([]), newUser = $state('')
+  // WhatsApp (anfitrión): chats pendientes y asignados; cada chat nuevo es un Bot distinto
+  let wa = $state<{ pending: any[]; routes: any[] }>({ pending: [], routes: [] }), people = $state<string[]>([]), pick = $state<Record<string, string>>({})
   // Cron / plugins / config de solo lectura
   let jobs = $state<any[]>([]), plugins = $state<any[]>([]), sections = $state<{ title: string; rows?: string[][] }[]>([])
   let look = $state<Appearance>(loadAppearance())
 
-  const NAV: [Sec, string][] = [['assistant', 'Asistente'], ['behavior', 'Comportamiento'], ['memory', 'Memoria'], ['devices', 'Dispositivos'], ['projects', 'Proyectos'], ['users', 'Usuarios'], ['cron', 'Tareas'], ['plugins', 'Plugins'], ['appearance', 'Apariencia'], ['reset', 'Empezar de cero'], ['about', 'Acerca de']]
-  const nav = $derived(NAV.filter(([s]) => s !== 'users' || me?.host))
+  const NAV: [Sec, string][] = [['assistant', 'Asistente'], ['behavior', 'Comportamiento'], ['memory', 'Memoria'], ['devices', 'Dispositivos'], ['projects', 'Proyectos'], ['users', 'Usuarios'], ['whatsapp', 'WhatsApp'], ['cron', 'Tareas'], ['plugins', 'Plugins'], ['appearance', 'Apariencia'], ['reset', 'Empezar de cero'], ['about', 'Acerca de']]
+  const nav = $derived(NAV.filter(([s]) => (s !== 'users' && s !== 'whatsapp') || me?.host))
 
   async function load() {
     error = ''; note = ''
@@ -56,6 +58,7 @@
         projs = (await call('projects')).projects
         for (const p of projs) members[p.slug] = (await call('members', { project: p.slug }).catch(() => ({ members: [] }))).members
       } else if (sec === 'users') users = (await call('users')).users
+      else if (sec === 'whatsapp') { wa = await hub.call('hub.whatsapp.list', {}); projs = (await call('projects')).projects; people = (await call('users')).users.filter((u: string) => u !== me.person && u !== 'commons') }
       else if (sec === 'cron') jobs = (await hub.call('cron.manage', { action: 'list', include_disabled: true })).jobs ?? []
       else if (sec === 'plugins') plugins = (await hub.call('plugins.list', {})).plugins ?? []
       else if (sec === 'about') sections = (await hub.call('config.show', {})).sections ?? []
@@ -73,6 +76,13 @@
     if (typed !== u) return void (error = 'Cancelado: el nombre no coincide')
     await act(async () => { await call('user.remove', { name: u, confirm: typed }); users = (await call('users')).users }, 'Persona borrada')
   }
+  // pick[chat] = 'person' (tu asistente) o el slug de un proyecto
+  const assign = (chat: string) => act(async () => {
+    const t = pick[chat], isP = t === 'person' || t.startsWith('p:'), r = await hub.call('hub.whatsapp.assign', { chat_id: chat, kind: isP ? 'person' : 'project', target: t === 'person' ? me.person : t.replace(/^p:/, '') })
+    wa = await hub.call('hub.whatsapp.list', {})
+    if (r.restart_gateway) note = 'Asignado. Reiniciá el gateway de Hermes para que empiece a atender este chat.'
+  })
+  const unassign = async (c: any) => (await dialog.confirm(`¿Dejar de atender «${c.name}»?`)) && act(async () => { await hub.call('hub.whatsapp.unassign', { chat_id: c.chat_id }); wa = await hub.call('hub.whatsapp.list', {}) }, 'Chat desasignado. Reiniciá el gateway para aplicarlo.')
   const cron = (action: string, j: any) => act(async () => { await hub.call('cron.manage', { action: action as any, name: j.job_id }); await load() })
   const toggle = (p: any) => act(async () => { await hub.call('plugins.manage', { action: 'toggle', key: p.key ?? p.name, enable: !p.enabled }); await load() })
   const look_ = (patch: Partial<Appearance>) => { look = { ...look, ...patch }; saveAppearance(look) }
@@ -165,6 +175,26 @@
         <input bind:value={newUser} placeholder="Nombre (minúsculas)" maxlength="32" aria-label="Nombre de la persona nueva" />
         <button class="primary" disabled={busy || !/^[a-z][a-z0-9_-]{0,31}$/.test(newUser)}>{busy ? 'Creando… (puede tardar minutos)' : 'Crear persona'}</button>
       </form>
+    {:else if sec === 'whatsapp'}
+      <p class="muted">Cada chat o grupo que le escriba al número vinculado aparece acá. Asignalo a tu asistente o a un proyecto: se crea un Bot propio para ese chat. Mientras no esté asignado, solo responde que todavía no está habilitado.</p>
+      {#each wa.pending as c (c.chat_id)}
+        <div class="card"><b>{c.name}</b> <small class="muted">{c.group ? 'grupo' : 'chat directo'} · {c.n} mensaje{c.n === 1 ? '' : 's'}</small>
+          {#if c.text}<small class="muted">«{c.text}»</small>{/if}
+          <form class="row" onsubmit={(e) => { e.preventDefault(); assign(c.chat_id) }}>
+            <select bind:value={pick[c.chat_id]} aria-label={`Asignar ${c.name}`}>
+              <option value={undefined}>Asignar a…</option>
+              <option value="person">Bot de Persona: {me?.person}</option>
+              {#each people as u (u)}<option value={`p:${u}`}>Bot de Persona: {u}</option>{/each}
+              {#each projs as p (p.slug)}<option value={p.slug}>Bot de Proyecto: {p.slug}</option>{/each}
+            </select>
+            <button class="primary" disabled={busy || !pick[c.chat_id]}>Asignar</button></form>
+        </div>
+      {:else}<p class="muted">Sin chats pendientes.</p>{/each}
+      {#if wa.routes.length}<p class="label">Asignados</p>{/if}
+      {#each wa.routes as c (c.chat_id)}
+        <div class="row"><span><b>{c.name}</b> <small class="muted">{c.kind === 'project' ? `proyecto ${c.target}` : `persona ${c.target}`} · bot {c.profile}</small></span><span class="spacer"></span>
+          <button class="ghost" disabled={busy} onclick={() => unassign(c)}>Quitar</button></div>
+      {/each}
     {:else if sec === 'cron'}
       {#each jobs as j (j.job_id)}
         <div class="row"><span><b>{j.name || j.job_id}</b> <code>{j.schedule}</code> <small class="muted">{j.enabled === false ? 'pausado' : `próxima: ${j.next_run_at ?? '—'}`}{j.last_status ? ` · última: ${j.last_status}` : ''}</small></span><span class="spacer"></span>
