@@ -94,10 +94,6 @@ async fn serve(state: PathBuf) -> Result<()> {
     }
     files::secrets_sweep(&state);
     let up = Arc::new(Upstream::default());
-    tokio::spawn(up.clone().run(hermes, String::new()));
-    if let Some(d) = spool::dir() {
-        tokio::spawn(spool::run(up.clone(), d));
-    }
 
     let files = ServeDir::new(&web).not_found_service(ServeFile::new(format!("{web}/index.html")));
     // Actualizaciones del shell (latest.json de escritorio, android.json + APK): archivos estáticos, públicos y firmados.
@@ -110,8 +106,14 @@ async fn serve(state: PathBuf) -> Result<()> {
         .route("/mcp", post(mcp_http).get(|| async { StatusCode::METHOD_NOT_ALLOWED }).delete(|| async { StatusCode::METHOD_NOT_ALLOWED }))
         .nest_service("/shell", ServeDir::new(shell))
         .fallback_service(files)
-        .with_state(App { state, up, events });
+        .with_state(App { state, up: up.clone(), events });
     let listener = tokio::net::TcpListener::bind(&addr).await.with_context(|| format!("no se pudo escuchar en {addr}"))?;
+    // Recién con el puerto abierto se lanza el gateway: al arrancar intenta conectar el MCP hermes-ui (este mismo Hub)
+    // y, si no responde, lo deja aparcado y el agente de setup se queda sin view_patch ni widgets.
+    tokio::spawn(up.clone().run(hermes, String::new()));
+    if let Some(d) = spool::dir() {
+        tokio::spawn(spool::run(up.clone(), d));
+    }
     eprintln!("hub escuchando en http://{addr}");
     axum::serve(listener, router).await?;
     Ok(())
@@ -336,8 +338,9 @@ async fn chat_create(app: &App, p: &Value) -> Result<Value> {
     let s = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("");
     let project = s("project");
     for (id, ty) in [(views::SETUP_ID, views::setup_type()), (views::DASH_ID, views::dashboard_type()), (views::WB_ID, views::pizarra_type()), (views::PRINCIPAL_ID, views::principal_type())] {
-        if s("type") == id && views::type_get(&app.state, project, id).is_err() {
-            views::type_save(&app.state, ui::GLOBAL, &ty)?; // tipo integrado, se reescribe siempre: el prompt vive en el binario
+        // Tipo integrado: el prompt vive en el binario, así que se reescribe si falta o cambió (si no, un Hub actualizado sigue con el viejo).
+        if s("type") == id && views::type_get(&app.state, ui::GLOBAL, id).map_or(true, |t| t["prompt"] != ty["prompt"] || t["layout"] != ty["layout"]) {
+            views::type_save(&app.state, ui::GLOBAL, &ty)?;
         }
     }
     if !s("cwd").is_empty() && ui::valid_id(project) {

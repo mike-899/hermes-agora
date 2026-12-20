@@ -311,3 +311,11 @@ Sin probar: la sincronización entre dos dispositivos con turnos reales; todo es
 - **Actualización**: la UI pasa a la web, arriba del perfil: «Actualizar», barra de progreso y «Reiniciar» al terminar. Busca al abrir y cada hora. Escritorio: comandos `update_check`, `update_install` y `update_restart` (sin el diálogo nativo). Android: `HermesUpdater.install()` con progreso y `apply()`, que abre el instalador.
 - Tests: Hub 34, web 37, check sin errores nuevos. Escritorio y APK compilan.
 - **Sin probar**: el aviso con un release real (escritorio y Android), el setup en pantalla y la vinculación real de WhatsApp. Falta comprobar que Hermes entregue el código de vinculación como texto para `qr_svg`.
+
+## Setup inicial: MCP sin widgets, carpeta y arranque lento
+- Causa de «el asistente no tiene hermes-ui»: el Hub lanzaba el gateway (`gateway attach --start`) antes de abrir su puerto; el gateway no podía conectar el MCP `hermes-ui` (este mismo Hub) y lo dejaba aparcado. Ahora el gateway se lanza después del `bind` (`hub/src/main.rs`).
+- `chat_create` reescribía el tipo integrado solo si faltaba: un Hub actualizado seguía con el prompt viejo. Ahora lo reescribe si el prompt cambió.
+- El setup inicial ya no pregunta por la carpeta (trabaja sobre `~`): saludo y `SETUP_PROMPT`.
+- El launcher del shell ofrece «Instalar en este equipo» desde el primer arranque (antes solo salía en la web, tras conectar).
+- Arranque: `checkHomeSetup` pide tema y ajustes en paralelo y `startSetup` ya no espera `projects.load()`.
+- Sin probar: nada en vivo (ni Hub reiniciado ni AppImage nuevo). Pendientes de la auditoría de latencia: paralelizar `projects.load`→`loadPending`→`restore`, `spawn_blocking` en handlers `hub.*` de disco, medir `hermes gateway attach --start`; Hubs ya instalados que sigan sin MCP necesitan reiniciar el Hub tras actualizar.

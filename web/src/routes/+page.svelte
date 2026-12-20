@@ -36,14 +36,14 @@
   // Setup: se ofrece (siempre preguntando) la primera vez, si no hay ningún proyecto o al volver a iniciar sesión.
   // Corre en el proyecto Home (~), que se crea si falta; la primera vez es el setup inicial y sigue con el de Home.
   const INTEGRATIONS = 'Después proponeme conectar cosas útiles, como WhatsApp, Discord u otras mensajerías y servicios que Hermes soporte; para cada una explicame qué gano y hacelo solo si digo que sí. Para lo visual usá widgets custom en este chat (widget_save y la vista): por ejemplo, para vincular WhatsApp mostrame el QR en un widget (convertí el código con qr_svg) y pasos claros, y para Discord un widget con los pasos (crear la aplicación y el bot, copiar el token, invitarlo al servidor) y un campo para pegar el token, nunca solo texto en la terminal.'
-  const FIRST_HELLO = `Hola, es mi primera vez en Agora. Primero hagamos el setup inicial: entrevistame sobre quién soy y cómo querés que sea mi asistente (nombre y personalidad, p. ej. un personaje; guardala en ~/.hermes/SOUL.md) y la estética general. ${INTEGRATIONS} Empecemos.`
-  const HOME_HELLO = `Hola. Hagamos el setup de mi asistente: entrevistame sobre quién soy y cómo querés que seas (nombre y personalidad; guardala en ~/.hermes/SOUL.md). No me preguntes por la carpeta ni toques archivos. ${INTEGRATIONS} Empecemos.`
+  const FIRST_HELLO = `Hola, es mi primera vez en Agora. Primero hagamos el setup inicial: entrevistame sobre quién soy y cómo querés que sea mi asistente (nombre y personalidad, p. ej. un personaje; guardala en ~/.hermes/SOUL.md) y la estética general. No me preguntes por la carpeta ni toques archivos: trabajás siempre sobre ~. ${INTEGRATIONS} Empecemos.`
+  const HOME_HELLO = `Hola. Hagamos el setup de mi asistente: entrevistame sobre quién soy y cómo querés que seas (nombre y personalidad; guardala en ~/.hermes/SOUL.md). No me preguntes por la carpeta ni toques archivos: trabajás siempre sobre ~. ${INTEGRATIONS} Empecemos.`
   let setupAsked = false
   async function checkHomeSetup() {
     let relogin = false
     try { relogin = !!sessionStorage.getItem('agora-relogin') } catch {}
     if ((setupAsked && !relogin) || pending) return
-    const g = (await hub.call('hub.theme.get', { project: '_global' }).catch(() => null)) as Record<string, string> | null
+    const [g, me] = (await Promise.all([hub.call('hub.theme.get', { project: '_global' }).catch(() => null), hub.call('hub.settings.get', {}).catch(() => null)])) as [Record<string, string> | null, any]
     if (!g) return
     const first = !g['--hermes-setup']
     try { sessionStorage.removeItem('agora-relogin') } catch {}
@@ -51,7 +51,6 @@
     setupAsked = true
     const q = first ? '¡Bienvenido a Agora! ¿Arrancamos con el setup inicial? Tu asistente te entrevista para conocerte y elegir cómo ser.' : !projects.list.length ? 'No tenés ningún proyecto. ¿Configuramos tu asistente?' : '¿Querés volver a configurar tu asistente?'
     if (!(await dialog.confirm(q))) return
-    const me: any = await hub.call('hub.settings.get', {}).catch(() => null)
     if (!me?.home) return
     const home = projects.list.find((p) => p.path?.replace(/\/$/, '') === me.home)
     if (home) await projects.select(home.id)
@@ -245,7 +244,7 @@
     if (!p) return
     try {
       const sid = await views.create(p.id, type, { cwd: await projects.requirePath(), ...models.pick })
-      await projects.load()
+      projects.load().catch(() => {}) // de fondo: no frena la apertura del chat
       open(sid)
     } catch (e: any) {
       dialog.alert(`No se pudo crear el chat: ${e?.message ?? e}`)
@@ -330,7 +329,7 @@
     try {
       // Agente de setup: reasoning bajo, con el modelo elegido en la página.
       const sid = await views.create(id, 'setup', { ...(withPath ? { cwd: await projects.requirePath() } : {}), ...models.pick, reasoning: 'low' })
-      await projects.load()
+      projects.load().catch(() => {}) // de fondo: no frena la apertura del chat
       open(sid)
       pending = { project: id, session_id: sid }
       // El saludo de arranque va como contexto oculto: lo lee el agente, no aparece como mensaje del usuario.

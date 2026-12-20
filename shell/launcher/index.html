@@ -30,13 +30,17 @@
   .err { color: var(--danger); min-height: 0; }
   .err:empty { display: none; }
   #upd { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 32px)); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; font-size: 12px; border-radius: 6px; background: rgb(127 127 127 / .12); }
-  #upd[hidden] { display: none; }
+  #upd[hidden], #inst[hidden] { display: none; }
+  #inst { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 32px)); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; font-size: 12px; border-radius: 6px; background: rgb(127 127 127 / .12); }
+  #inst span { flex: 1; }
+  #inst button { padding: 4px 10px; }
   #upd span { flex: 1; }
   #upd button { padding: 4px 10px; }
 </style>
 </head>
 <body>
 <div id="upd" role="status" hidden><span id="updt"></span><button id="updb" hidden></button></div>
+<div id="inst" role="status" hidden><span id="instt">¿Instalar Agora en este equipo? Queda en tu menú de aplicaciones.</span><button id="instb">Instalar</button><button id="instn" class="ghost">Ahora no</button></div>
 <section id="hello" class="hello">
   <h1>Bienvenido a Agora</h1>
   <p>Tu asistente, tus proyectos y tu memoria, en todos tus dispositivos. Para empezar, conectá esta app a tu servidor.</p>
@@ -85,6 +89,11 @@
   }
   if (upd) upd.check()
   else if (tauri && tauri.invoke) tauri.invoke('update_check').then((v) => v && window.agoraUpdate({ version: v })).catch(() => {})
+  // Escritorio: si corre desde un AppImage sin instalar, se ofrece instalarlo ya en el primer arranque.
+  if (tauri && tauri.invoke && !upd && localStorage.getItem('agora-install-no') !== '1')
+    tauri.invoke('install_check').then((v) => { $('inst').hidden = !v }).catch(() => {})
+  $('instn').onclick = () => { localStorage.setItem('agora-install-no', '1'); $('inst').hidden = true }
+  $('instb').onclick = () => { $('instt').textContent = 'Instalando…'; tauri.invoke('install_app').catch((e) => { $('instt').textContent = `No se pudo instalar: ${e}` }) }
   $('start').onclick = () => show(true)
   $('back').onclick = () => show(false)
   const saved = get()
